@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 모델 vs 기상청·세계 예보 모델</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
+    --c-ours: #257de0; --c-kma: #f47230; --c-ecmwf: #00b894; --c-gfs: #f2a600; --c-jma: #ee7fac; --c-mean: #008a17;
+    --c-mos: #6a4ce2; --c-mos2: #ec4647;
+    --c-base: #9c9c9c; --c-obs: #191919;
+    --c-hit: #257de0; --c-miss: #f2a600; --c-fa: #f47230; --c-dry: #ececec;
+    --shade: rgba(37,125,224,0.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+      --c-ours: #338ced; --c-kma: #e76624; --c-ecmwf: #00a888; --c-gfs: #d28e05; --c-jma: #e24d8b; --c-mean: #0aac23;
+      --c-mos: #9887ef; --c-mos2: #eb6263;
+      --c-base: #666666; --c-obs: #efefef;
+      --c-hit: #338ced; --c-miss: #d28e05; --c-fa: #e76624; --c-dry: #2a2a2a;
+      --shade: rgba(51,140,237,0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); font-size: 13px; margin-bottom: 14px; }
+  .sub a { color: inherit; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 2px; }
+  .desc { color: var(--ink-2); font-size: 12.5px; margin: 0 0 12px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .controls .lab { font-size: 12.5px; color: var(--ink-2); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 13px; padding: 5px 11px; border: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .seg button:hover { background: var(--wash); }
+  .seg button.on { background: var(--ink); color: var(--surface); }
+  .sticky { position: sticky; top: 0; z-index: 20; background: var(--page); padding: 8px 0; margin-bottom: 4px; }
+  .headline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .stat .k { font-size: 12.5px; color: var(--ink-2); }
+  .stat .v { font-size: 22px; font-weight: 700; margin: 2px 0; }
+  .stat .s { font-size: 12.5px; color: var(--ink-2); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .bars { display: flex; flex-direction: column; gap: 7px; }
+  .bq { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .bq span { font-weight: 400; color: var(--ink-2); font-size: 12px; }
+  .bar { display: grid; grid-template-columns: 104px 1fr 54px; gap: 8px; align-items: center; font-size: 12.5px; cursor: default; }
+  .bar .nm { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .bar .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .bar .track { height: 14px; position: relative; }
+  .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .bar .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar:hover { background: var(--wash); border-radius: 6px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend label, .legend span { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .legend input { margin: 0; }
+  .sw { width: 16px; height: 0; border-top: 2px solid; display: inline-block; }
+  .sw.dash { border-top-style: dashed; }
+  .chart { position: relative; }
+  .chart svg { width: 100%; display: block; }
+  .tip, .ftip { pointer-events: none; display: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); white-space: nowrap; z-index: 30; }
+  .tip { position: absolute; }
+  .ftip { position: fixed; }
+  .tip .r, .ftip .r { display: flex; align-items: center; gap: 6px; }
+  .tip b, .ftip b { font-variant-numeric: tabular-nums; margin-left: auto; padding-left: 10px; }
+  .strip svg { width: 100%; display: block; }
+  .calLegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: 8px 0 4px; align-items: center; }
+  .calLegend span { display: inline-flex; align-items: center; gap: 6px; }
+  .cellk { width: 12px; height: 12px; border-radius: 3px; display: inline-block; box-sizing: border-box; }
+  details { color: var(--ink-2); font-size: 12.5px; margin-top: 10px; }
+  table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--ink); }
+  th, td { padding: 3px 12px 3px 0; text-align: right; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink-2); font-weight: 600; }
+  .note { font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; padding-left: 18px; }
+  .note li { margin: 3px 0; }
+  .abl { width: 100%; }
+  .abl td.best { font-weight: 700; }
+  .verdict { background: var(--wash); border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 10px; }
+  @media (max-width: 860px) { .two, .headline { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>우리 보정 모델 vs 기상청·세계 예보 모델</h1>
+  <div class="sub">서울 관측소에서 <b>실제로 잰 날씨</b>를 정답으로, 각 예보가 며칠 전에 냈던 예보를 채점했어요. 모든 예보를 <b>같은 날들</b>로만 비교합니다.
+    <b>보정 모델</b>은 세계 수치모델 예보(최대 8개, 기상청 자료가 있던 기간엔 기상청 포함)를 서울 관측 기준으로 바로잡아 섞은 우리 시스템이고, 매주 그 이전 자료로만 다시 학습해 채점했어요(실제로 운영했을 때와 같은 조건). · <a href="index.html">← 다음 주 예보 화면</a></div>
+
+  <div class="sticky">
+    <div class="controls" style="margin:0">
+      <span class="lab">비교 기간</span>
+      <div class="seg" id="winSeg"></div>
+      <span class="lab" id="winInfo"></span>
+    </div>
+  </div>
+
+  <div class="headline" id="headline"></div>
+
+  <section class="card">
+    <h2>🔬 차이가 우연은 아닐까? (통계 검증)</h2>
+    <p class="desc">같은 날들의 오차를 7일씩 묶어 2,000번 다시 뽑아 보고(블록 부트스트랩), 차이의 95% 범위가 0을 넘지 않을 때만 '확실히'라고 했어요. 칸에 마우스를 올리면 범위가 나와요.</p>
+    <div class="controls"><div class="seg" id="sigSeg"></div></div>
+    <div id="sigTable"></div>
+    <div class="calLegend"><span><b>▲ 확실히 나음</b></span><span><b>≈</b> 차이가 우연일 수 있음</span><span><b>▼ 확실히 못함</b></span>
+      <span>숫자: 기온은 보정 모델 오차 − 상대 오차(℃, 음수면 보정이 나음), 비는 맞힘 점수 차이(양수면 보정이 나음)</span></div>
+  </section>
+
+  <section class="card">
+    <h2>며칠 앞 예보든, 한눈에 성적표</h2>
+    <p class="desc">막대에 마우스를 올리면 자세한 숫자가 나와요. 회색은 비교용 '꾀부린 예측'이에요.</p>
+    <div class="controls"><span class="lab">며칠 앞 예보</span><div class="seg" id="leadSeg"></div></div>
+    <div class="two">
+      <div><div class="bq">최고기온, 평균 몇 ℃ 틀렸나 <span>짧을수록 좋음</span></div><div class="bars" id="barT"></div></div>
+      <div><div class="bq">비 온 날 맞힘 점수 <span>길수록 좋음 · 0~1</span></div><div class="bars" id="barR"></div></div>
+    </div>
+    <p class="desc" style="margin:10px 0 0">비 맞힘 점수 = 맞힌 비 온 날 ÷ (맞힌 날 + 놓친 날 + 헛 경보). 비 안 오는 날 "안 와요"로 맞힌 건 빼고 계산해서, 늘 "안 와요"만 하면 0점이에요.</p>
+  </section>
+
+  <section class="card">
+    <h2>며칠 앞까지 믿을 수 있을까</h2>
+    <p class="desc">가로축은 예보를 며칠 전에 냈는지예요. 오른쪽으로 갈수록 먼 미래를 맞혀야 해서 어려워요.</p>
+    <div class="controls"><div class="seg" id="metSeg"></div></div>
+    <div class="legend" id="leadLegend"></div>
+    <div class="chart" id="leadChart"></div>
+  </section>
+
+  <section class="card">
+    <h2>🧮 보정 모델은 어느 예보를 얼마나 믿었나</h2>
+    <p class="desc">보정 모델은 4개 수치모델의 예보를 받아, 서울 관측과 비교해 온 과거 성적에 따라 <b>섞는 비율</b>과 <b>치우침</b>을 스스로 정해요. 아래는 기상청까지 4개가 다 있는 기간(2025.3~11) 전체로 학습했을 때의 비율이에요(성적 채점에는 매주 그 이전 자료로만 학습한 모델을 썼어요).</p>
+    <div class="controls"><div class="seg" id="trustSeg"></div></div>
+    <div class="legend" id="trustLegend"></div>
+    <div id="trust"></div>
+    <p class="desc" style="margin:8px 0 0">똑같이 25%씩이면 '여러 모델 평균'과 같아요. 예년 평균에 주는 비중은 ±2% 이내라 생략했어요.</p>
+  </section>
+
+  <section class="card">
+    <h2>하루 전 예보 vs 실제 최고기온</h2>
+    <p class="desc">검은 선이 실제 관측이에요. 비교할 예보를 골라 보세요.</p>
+    <div class="controls"><span class="lab">비교</span><div class="seg" id="tsSeg"></div></div>
+    <div class="legend" id="tsLegend"></div>
+    <div class="chart" id="tsChart"></div>
+  </section>
+
+  <section class="card">
+    <h2>☔ 하루 전 비 예보, 날마다 맞았나</h2>
+    <p class="desc">한 줄이 한 예보, 한 칸이 하루예요. 마우스를 올리면 그날 실제 강수량과 예보가 나와요.</p>
+    <div class="calLegend">
+      <span><i class="cellk" style="background:var(--c-hit)"></i>비 온다 → 왔음 (맞힘)</span>
+      <span><i class="cellk" style="background:var(--c-miss)"></i>안 온다 → 왔음 (놓침)</span>
+      <span><i class="cellk" style="border:2px solid var(--c-fa)"></i>온다 → 안 왔음 (헛 경보)</span>
+      <span><i class="cellk" style="background:var(--c-dry)"></i>안 온다 → 안 왔음</span>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <section class="card">
+    <h2>🌊 엘니뇨 같은 기후 요인, 도움이 됐을까?</h2>
+    <p class="desc">엘니뇨(적도 태평양 바다가 따뜻해지는 현상), 북극진동(AO), 태평양 10년 진동(PDO)을 우리 모델에 넣은 것과 뺀 것을 똑같이 학습해 비교했어요. 그날 실제로 발표돼 있던 값만 썼어요.</p>
+    <div class="legend"><span><i class="sw" style="border-color:var(--c-ours)"></i>엘니뇨 지수 (Niño3.4 바다 온도 평년 차, ℃) · +0.5 넘으면 엘니뇨, −0.5 아래면 라니냐</span></div>
+    <div class="chart" id="ninoChart"></div>
+    <table class="abl" id="ablTable"></table>
+    <div class="verdict" id="ablVerdict"></div>
+  </section>
+
+  <section class="card">
+    <h2>읽을 때 알아둘 점</h2>
+    <ul class="note">
+      <li>'기상청 KMA'는 기상청 <b>수치모델 원본 출력</b>(Open-Meteo 제공)이에요. 예보관이 다듬어 발표하는 공식 동네예보와는 달라요. 1~2일 앞은 고해상도 지역모델(LDPS), 3일 앞부터는 전지구모델(GDPS)이라 성격이 바뀌어요.</li>
+      <li>수치모델 값은 서울 관측소 위치의 격자값이고, 시간별 값으로 하루 최고·최저·강수 합을 냈어요. 정답도 시간별 관측으로 냈어요(2021년 이전 학습용 정답은 NOAA 일별 자료를 보정해 사용).</li>
+      <li>보정 모델: 기온은 '여러 모델 평균'에서 출발해 각 모델이 평균에서 벗어난 정도·예년 평균·계절·<b>구름·습도·바람·이슬점 예보</b>를 보고 얼마나 고칠지 배우는 능형 회귀, 비는 로지스틱 회귀예요. <b>매주</b> 그때까지 정답이 나온 자료로만 다시 학습했어요.</li>
+      <li>쓰는 모델: 유럽 ECMWF·미국 GFS·일본 JMA·독일 ICON·캐나다 GEM·프랑스 Météo-France·중국 CMA·영국 UKMO. 모델마다 내다보는 기간이 달라(프랑스 3일, ICON·UKMO 6일까지) 며칠 앞 예보마다 있는 모델만 묶고, 몇 가지 묶음 중 검증 오차가 작은 쪽을 써요. 모델을 늘리고 날씨 정보를 더했더니 하루 앞 최고기온 오차가 0.91→0.82℃, 최저기온이 0.71→0.61℃로 줄었어요(2024.6~2025.11 실제 관측, 1~6일 앞 모두 통계적으로 확실). 비에는 날씨 정보를 넣으면 오히려 점수가 떨어져 넣지 않았어요.</li>
+      <li>수치모델의 버릇은 모델 개선 때문에 해마다 바뀌어요(2024년 여름엔 최고기온을 1℃쯤 낮게 냈는데 2025년 여름엔 거의 정확). 그래서 기온은 <b>최근 자료를 더 무겁게</b> 보고, 얼마나 무겁게 볼지(반감기 30~240일 또는 고르게)와 조정 강도는 그 시점 이전 자료의 시간 순 검증으로 골랐어요. 비는 비 온 날이 적어 전체 자료를 고르게 써요.</li>
+      <li>기상청 예보는 학습 자료가 120일 이상 쌓이고, 검증에서 넣는 쪽이 실제로 나을 때만 썼어요(처음 버전은 60일만에 넣었다가 크게 흔들렸어요).</li>
+      <li>'보정+우리 모델'은 여기에 우리 딥러닝 모델(주변 7곳+기후지수)의 예측을 재료로 하나 더 넣은 것이에요.</li>
+      <li>우리 모델은 비 확률 50% 이상을 "비 온다"로 셌어요. 우리 모델은 먼 날일수록 확률을 조심스럽게(낮게) 내서 50%를 잘 안 넘어요.</li>
+      <li>우리 모델의 '하루 앞'은 전날까지의 하루 날씨를 다 본 뒤 낸 예보예요. 실제로는 재분석 자료가 며칠 늦게 나오니, 실시간이라면 이보다 조금 불리해요.</li>
+    </ul>
+    <details><summary>표로 보기 (선택한 기간, 1~7일 앞)</summary><div id="fullTable"></div></details>
+  </section>
+</div>
+<div class="ftip" id="ftip"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const COLOR = { mos: 'var(--c-mos)', mos_ours: 'var(--c-mos2)', ours: 'var(--c-ours)', kma_seamless: 'var(--c-kma)', ecmwf_ifs025: 'var(--c-ecmwf)', gfs_seamless: 'var(--c-gfs)',
+  jma_seamless: 'var(--c-jma)', nwp_mean: 'var(--c-mean)', nwp_mean8: 'var(--c-mean)', persist: 'var(--c-base)', clim: 'var(--c-base)' };
+// 8개 모델 평균은 9번째 색을 만들지 않고 '여러 모델 평균'과 같은 초록의 점선으로 구분
+const BASE = new Set(['persist', 'clim', 'nwp_mean8']);
+let D, N, win = 'kma', lead = 1, met = 'mae_tmax', tsPick = 'kma_seamless';
+const hidden = new Set(['ecmwf_ifs025', 'gfs_seamless', 'jma_seamless']);  // 처음엔 개별 해외 모델은 숨겨 덜 복잡하게
+const callOf = (d, n, i) => d[n + '_call'] ? d[n + '_call'][i] === 1 : d[n + '_p'][i] >= 0.5;
+
+const toDay = s => Math.round(Date.parse(s + 'T00:00:00Z') / 864e5);
+const fromDay = d => new Date(d * 864e5);
+const md = d => { const t = fromDay(d); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}`; };
+const ym = d => { const t = fromDay(d); return `${String(t.getUTCFullYear()).slice(2)}.${t.getUTCMonth() + 1}`; };
+const ymd = s => { const [y, m, d] = s.split('-'); return `${y}.${+m}.${+d}`; };
+const fmt = (v, k) => v == null ? '–' : k.startsWith('mae') || k.startsWith('bias') ? v.toFixed(2) + '℃' : k === 'brier' ? v.toFixed(3) : (k === 'pod' || k === 'prec' || k === 'rain_acc') ? Math.round(v * 100) + '%' : v.toFixed(2);
+
+function seg(el, items, cur, on) {
+  el.innerHTML = items.map(([k, t]) => `<button data-k="${k}" class="${k == cur ? 'on' : ''}">${t}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; on(b.dataset.k); };
+}
+function ftip(ev, html) { const t = $('#ftip'); t.innerHTML = html; t.style.display = 'block';
+  const x = ev.clientX + 14 + t.offsetWidth > innerWidth ? ev.clientX - t.offsetWidth - 14 : ev.clientX + 14;
+  t.style.left = x + 'px'; t.style.top = Math.min(ev.clientY + 12, innerHeight - t.offsetHeight - 8) + 'px'; }
+function ftipOff() { $('#ftip').style.display = 'none'; }
+
+function niceStep(range, n) {
+  const raw = range / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+}
+
+/* 공용 선 그래프: 호버 세로선 + 툴팁 */
+function lineChart(el, o) {
+  const H = o.height || 260, W = el.clientWidth || 700;
+  const m = { l: 46, r: o.rightPad ?? 16, t: 12, b: 28 };
+  const xs = o.x, xmin = o.xMin ?? Math.min(...xs), xmax = o.xMax ?? Math.max(...xs);
+  const vals = o.series.flatMap(s => s.values.filter(v => v != null));
+  let ymin = o.yMin ?? Math.min(...vals), ymax = o.yMax ?? Math.max(...vals);
+  const step = niceStep((ymax - ymin) || 1, 5);
+  ymin = Math.floor(ymin / step) * step; ymax = Math.ceil(ymax / step) * step;
+  const X = v => m.l + (v - xmin) / ((xmax - xmin) || 1) * (W - m.l - m.r);
+  const Y = v => m.t + (1 - (v - ymin) / ((ymax - ymin) || 1)) * (H - m.t - m.b);
+  let s = '';
+  if (o.shade) s += `<rect x="${X(o.shade[0])}" y="${m.t}" width="${X(o.shade[1]) - X(o.shade[0])}" height="${H - m.t - m.b}" fill="var(--shade)"/>` +
+    `<text x="${X(o.shade[0]) + 6}" y="${m.t + 13}" font-size="11" fill="var(--ink-2)">${o.shadeLabel || ''}</text>`;
+  for (let v = ymin; v <= ymax + 1e-9; v += step)
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>` +
+      `<text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--ink-2)" style="font-variant-numeric:tabular-nums">${o.yFmt ? o.yFmt(v) : +v.toFixed(2)}</text>`;
+  if (o.zeroLine && ymin < 0 && ymax > 0) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)"/>`;
+  (o.hlines || []).forEach(h => s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.v)}" y2="${Y(h.v)}" stroke="var(--axis)" stroke-dasharray="3 3"/>` +
+    `<text x="${m.l + 4}" y="${h.v >= 0 ? Y(h.v) - 4 : Y(h.v) + 12}" font-size="10.5" fill="var(--ink-2)" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${h.label}</text>`);
+  (o.xTicks || []).forEach(t => s += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-2)">${o.xFmt ? o.xFmt(t) : t}</text>`);
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--axis)"/>`;
+  o.series.forEach(se => {
+    let seg = [], segs = [];
+    se.values.forEach((v, i) => { if (v == null) { if (seg.length) segs.push(seg); seg = []; } else seg.push(`${X(xs[i])},${Y(v)}`); });
+    if (seg.length) segs.push(seg);
+    segs.forEach(sg => s += `<polyline fill="none" stroke="${se.color}" stroke-width="${se.width || 2}" stroke-linejoin="round" stroke-linecap="round" ${se.dash ? 'stroke-dasharray="5 4"' : ''} points="${sg.join(' ')}"/>`);
+    if (se.dots) se.values.forEach((v, i) => { if (v != null) s += `<circle cx="${X(xs[i])}" cy="${Y(v)}" r="4" fill="${se.color}" stroke="var(--surface)" stroke-width="2"/>`; });
+  });
+  if (o.endLabels) {
+    const labs = o.series.filter(se => se.endLabel).map(se => {
+      let i = se.values.length - 1; while (i >= 0 && se.values[i] == null) i--;
+      return { y: Y(se.values[i]), x: X(xs[i]), text: se.endLabel };
+    }).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 14) labs[i].y = labs[i - 1].y + 14;
+    labs.forEach(l => s += `<text x="${l.x + 8}" y="${l.y + 4}" font-size="11.5" fill="var(--ink)">${l.text}</text>`);
+  }
+  s += `<line class="cross" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-2)" visibility="hidden"/>`;
+  s += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="${o.aria || ''}">${s}</svg><div class="tip"></div>`;
+  const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = svg.querySelector('.cross');
+  svg.querySelector('.hit').onmousemove = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const xv = xmin + (px - m.l) / (W - m.l - m.r) * (xmax - xmin);
+    let i = 0; xs.forEach((x, j) => { if (Math.abs(x - xv) < Math.abs(xs[i] - xv)) i = j; });
+    cross.setAttribute('x1', X(xs[i])); cross.setAttribute('x2', X(xs[i])); cross.setAttribute('visibility', 'visible');
+    const rows = o.series.filter(se => se.values[i] != null && !se.noTip)
+      .map(se => [se, se.values[i]]).sort((a, b) => o.tipSort ? o.tipSort(a[1], b[1]) : 0)
+      .map(([se, v]) => `<div class="r"><i class="sw ${se.dash ? 'dash' : ''}" style="border-color:${se.color}"></i>${se.label}<b>${o.tipFmt ? o.tipFmt(v) : v}</b></div>`).join('');
+    tip.innerHTML = `<div style="margin-bottom:4px">${o.tipTitle ? o.tipTitle(xs[i]) : xs[i]}</div>${rows}`;
+    tip.style.display = 'block';
+    const left = X(xs[i]) / W * r.width;
+    tip.style.left = (left + 14 + tip.offsetWidth > r.width ? left - tip.offsetWidth - 14 : left + 14) + 'px';
+    tip.style.top = '8px';
+  };
+  svg.querySelector('.hit').onmouseleave = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); };
+}
+
+const W_ = () => D.windows[win];
+
+function drawHeader() {
+  const w = W_();
+  $('#winInfo').textContent = `${ymd(w.span[1][0])} ~ ${ymd(w.span[1][1])} · 하루 앞 ${w.n[1]}일 (그중 비 온 날 ${w.n_rain[1]}일)` +
+    (w.proxy ? ' · 정답은 김포·성남 공항 관측으로 추정한 값' : '');
+  const S = w.scores, M = S.mos, ref = S.kma_seamless ? 'kma_seamless' : 'nwp_mean', R = S[ref];
+  // 통계적으로 '확실히' 나은/못한 날짜 수 (블록 부트스트랩 95%)
+  const cnt = (other, k, better) => (w.sig && w.sig[other] ? w.sig[other][k] : []).filter(r => r && (k === 'csi'
+    ? (better ? r.lo > 0 : r.hi < 0) : (better ? r.hi < 0 : r.lo > 0))).length;
+  const sum = other => {
+    const parts = [['mae_tmax', '최고기온'], ['mae_tmin', '최저기온'], ['csi', '비']].map(([k, t]) => {
+      const b = cnt(other, k, true), wv = cnt(other, k, false);
+      return `${t} ${b ? `<b>${b}일치 ▲</b>` : '차이 없음'}${wv ? ` · ${wv}일치 ▼` : ''}`;
+    });
+    return parts.join(' / ');
+  };
+  $('#headline').innerHTML = `
+    <div class="stat"><div class="k">하루 전 최고기온 · 보정 모델 vs ${N[ref]}</div><div class="v">${M.mae_tmax[0].toFixed(2)}℃ <span style="font-size:15px;font-weight:400;color:var(--ink-2)">vs ${R.mae_tmax[0].toFixed(2)}℃</span></div>
+      <div class="s">1~7일 앞 중 '확실히 나음': ${sum(ref)}</div></div>
+    <div class="stat"><div class="k">여러 모델 평균과 비교하면 (통계 검증)</div><div class="v" style="font-size:18px">${cnt('nwp_mean', 'mae_tmin', true) || cnt('nwp_mean', 'mae_tmax', true) ? '기온에서 확실히 앞섬' : '아직 비슷한 수준'}</div>
+      <div class="s">${sum('nwp_mean')}</div></div>` + (w.proxy ? (() => {
+    const pc = w.proxy_check || {};
+    return `
+    <div class="stat"><div class="k">이 기간 정답은 '추정값'이에요</div><div class="v" style="font-size:18px">추정 오차 ±${pc.tmax ? pc.tmax.mae.toFixed(1) : '?'}° / ±${pc.tmin ? pc.tmin.mae.toFixed(1) : '?'}°</div>
+      <div class="s">서울 관측소 공개 자료가 끊겨 김포·성남 공항 관측으로 서울 값을 추정했어요 (최고 / 최저기온, 2024~2025 실제와 비교한 오차). 비 온 날 추정은 ${pc.rain ? Math.round(pc.rain.accuracy * 100) : '?'}% 맞아요. 그래서 작은 차이, 특히 최저기온·비는 가려내기 어려워요</div></div>`; })()
+    : `
+    <div class="stat"><div class="k">우리 딥러닝 모델을 재료로 넣으면</div><div class="v">${S.mos_ours.mae_tmax[0].toFixed(2)}℃</div>
+      <div class="s">하루 앞 최고기온 (안 넣으면 ${M.mae_tmax[0].toFixed(2)}℃). 혼자서는 ${S.ours.mae_tmax[0].toFixed(2)}℃로 6위 수준이지만 보정의 재료로는 쓸모가 있어요</div></div>`);
+}
+
+function drawBars() {
+  const w = W_(), S = w.scores, i = lead - 1;
+  const mk = (el, k, low) => {
+    const arr = w.names.map(n => ({ n, v: S[n][k][i] })).filter(o => o.v != null).sort((a, b) => low ? a.v - b.v : b.v - a.v);
+    const mx = Math.max(...arr.map(o => o.v)) * 1.05 || 1;
+    el.innerHTML = arr.map(o => `<div class="bar" data-n="${o.n}"><div class="nm"><i class="dot" style="background:${COLOR[o.n]}"></i>${N[o.n]}</div>
+      <div class="track"><div class="fill" style="width:${o.v / mx * 100}%;background:${COLOR[o.n]}"></div></div><div class="val">${k === 'csi' ? o.v.toFixed(2) : o.v.toFixed(2) + '℃'}</div></div>`).join('');
+    el.querySelectorAll('.bar').forEach(b => {
+      b.onmousemove = ev => { const n = b.dataset.n, s = S[n];
+        ftip(ev, `<div style="margin-bottom:4px"><b style="margin:0;padding:0">${N[n]}</b> · ${lead}일 앞 · ${w.n[lead]}일</div>
+          <div class="r">최고기온 오차<b>${s.mae_tmax[i].toFixed(2)}℃</b></div><div class="r">최저기온 오차<b>${s.mae_tmin[i].toFixed(2)}℃</b></div>
+          <div class="r">최고기온 치우침<b>${s.bias_tmax[i] > 0 ? '+' : ''}${s.bias_tmax[i].toFixed(2)}℃</b></div>
+          <div class="r">비 맞힘 / 놓침 / 헛 경보<b>${s.tp[i]} / ${s.fn[i]} / ${s.fp[i]}일</b></div>
+          <div class="r">비 온 날 알아챔<b>${Math.round(s.pod[i] * 100)}%</b></div>
+          <div class="r">"비 온다" 했을 때 실제로 옴<b>${s.prec[i] == null ? '–' : Math.round(s.prec[i] * 100) + '%'}</b></div>`); };
+      b.onmouseleave = ftipOff;
+    });
+  };
+  mk($('#barT'), 'mae_tmax', true);
+  mk($('#barR'), 'csi', false);
+}
+
+const METS = [['mae_tmax', '최고기온 오차'], ['mae_tmin', '최저기온 오차'], ['csi', '비 맞힘 점수'], ['pod', '비 온 날 알아챈 비율']];
+function drawLead() {
+  const w = W_();
+  $('#leadLegend').innerHTML = w.names.map(n => `<label><input type="checkbox" data-n="${n}" ${hidden.has(n) ? '' : 'checked'}>
+    <i class="sw ${BASE.has(n) ? 'dash' : ''}" style="border-color:${COLOR[n]}"></i>${N[n]}</label>`).join('');
+  $('#leadLegend').onchange = e => { const n = e.target.dataset.n; e.target.checked ? hidden.delete(n) : hidden.add(n); drawLead(); };
+  const low = met.startsWith('mae');
+  const isT = met.startsWith('mae');
+  const series = w.names.filter(n => !hidden.has(n)).map(n => ({
+    label: N[n], color: COLOR[n], values: w.scores[n][met], dots: !BASE.has(n), dash: BASE.has(n), width: n === 'ours' ? 3 : 2,
+    endLabel: n === 'ours' ? '우리 모델' : n === 'mos' ? '보정 모델' : null }));
+  lineChart($('#leadChart'), {
+    x: [1, 2, 3, 4, 5, 6, 7], height: 280, xTicks: [1, 2, 3, 4, 5, 6, 7], xFmt: v => v + '일 앞', yMin: isT ? 0 : 0, yMax: isT ? undefined : 1,
+    yFmt: v => isT ? v + '℃' : met === 'pod' ? Math.round(v * 100) + '%' : v.toFixed(1), endLabels: true, rightPad: 74,
+    tipFmt: v => isT ? v.toFixed(2) + '℃' : met === 'pod' ? Math.round(v * 100) + '%' : v.toFixed(2),
+    tipTitle: x => `${x}일 앞 예보 · ${METS.find(m => m[0] === met)[1]} (${low ? '낮을수록' : '높을수록'} 좋음)`,
+    tipSort: (a, b) => low ? a - b : b - a,
+    aria: '예보 기간별 오차', series });
+}
+
+function drawTs() {
+  const w = W_(), d = w.daily['1'];
+  const opts = w.names.filter(n => n !== 'mos' && n !== 'clim');
+  if (!opts.includes(tsPick)) tsPick = 'nwp_mean';
+  seg($('#tsSeg'), opts.map(n => [n, N[n]]), tsPick, k => { tsPick = k; drawTs(); });
+  const x = d.dates.map(toDay);
+  const obsName = w.proxy ? '추정 정답 (공항 관측)' : '실제 관측';
+  $('#tsLegend').innerHTML = `<span><i class="sw" style="border-color:var(--c-obs)"></i>${obsName}</span>
+    <span><i class="sw" style="border-color:var(--c-mos)"></i>보정 모델</span><span><i class="sw" style="border-color:${COLOR[tsPick]}"></i>${N[tsPick]}</span>`;
+  // 월 시작 눈금
+  let ticks = x.filter((v, i) => i > 0 && fromDay(v).getUTCMonth() !== fromDay(x[i - 1]).getUTCMonth());
+  if (ticks.length >= 14) ticks = ticks.filter(t => fromDay(t).getUTCMonth() % 2 === 0);
+  // 날짜가 비어 있으면 선을 끊기 위해 하루 단위 축으로 채우기
+  const full = []; for (let t = x[0]; t <= x[x.length - 1]; t++) full.push(t);
+  const at = arr => { const mp = new Map(x.map((t, i) => [t, arr[i]])); return full.map(t => mp.has(t) ? mp.get(t) : null); };
+  lineChart($('#tsChart'), {
+    x: full, height: 280, xTicks: ticks, xFmt: ym, yFmt: v => v + '°', zeroLine: true,
+    tipFmt: v => v.toFixed(1) + '℃', tipTitle: t => ymd(fromDay(t).toISOString().slice(0, 10)),
+    aria: '하루 전 예보와 실제 최고기온',
+    series: [
+      { label: w.proxy ? '추정 정답' : '실제', color: 'var(--c-obs)', values: at(d.obs_tmax), width: 1.5 },
+      { label: N[tsPick], color: COLOR[tsPick], values: at(d[tsPick + '_tmax']), width: 1.5 },
+      { label: '보정 모델', color: 'var(--c-mos)', values: at(d.mos_tmax), width: 1.5 },
+    ] });
+}
+
+function drawStrip() {
+  const w = W_(), d = w.daily['1'], el = $('#strip');
+  const rows = w.names.filter(n => n !== 'clim');
+  const Wd = el.clientWidth || 900, lab = 104, rowH = 18, gap = 6, top = 4;
+  const x0 = toDay(d.dates[0]), x1 = toDay(d.dates[d.dates.length - 1]), nd = x1 - x0 + 1;
+  const cw = (Wd - lab - 8) / nd;
+  let s = '';
+  rows.forEach((n, r) => {
+    const y = top + r * (rowH + gap);
+    s += `<text x="0" y="${y + 13}" font-size="12" fill="var(--ink)">${N[n]}</text>`;
+    d.dates.forEach((ds, i) => {
+      const o = d.obs_mm[i] >= 1, p = callOf(d, n, i);
+      const cls = o && p ? 'hit' : o && !p ? 'miss' : !o && p ? 'fa' : 'dry';
+      const xx = lab + (toDay(ds) - x0) * cw;
+      if (cls === 'fa') s += `<rect x="${xx + 0.5}" y="${y + 0.5}" width="${Math.max(cw - 1.5, 0.8)}" height="${rowH - 1}" rx="${cw > 6 ? 2 : 0}" fill="none" stroke="var(--c-fa)" stroke-width="${cw > 4 ? 1.5 : 1}" data-i="${i}" data-n="${n}"/>`;
+      else s += `<rect x="${xx}" y="${y}" width="${Math.max(cw - (cw > 3 ? 1 : 0), 0.8)}" height="${rowH}" rx="${cw > 6 ? 2 : 0}" fill="var(--c-${cls})" data-i="${i}" data-n="${n}"/>`;
+    });
+  });
+  const H = top + rows.length * (rowH + gap) + 18;
+  // 월 눈금
+  for (let t = x0; t <= x1; t++) { const dt = fromDay(t); if (dt.getUTCDate() === 1 && (nd < 400 || dt.getUTCMonth() % 2 === 0))
+    s += `<text x="${lab + (t - x0) * cw}" y="${H - 4}" font-size="11" fill="var(--ink-2)">${ym(t)}</text>`; }
+  el.innerHTML = `<svg viewBox="0 0 ${Wd} ${H}" style="height:${H}px" role="img" aria-label="하루 전 비 예보 날짜별 적중">${s}</svg>`;
+  el.querySelector('svg').onmousemove = ev => {
+    const t = ev.target; if (t.dataset.i == null) { ftipOff(); return; }
+    const i = +t.dataset.i;
+    const rowsHtml = rows.map(n => { const p = d[n + '_p'][i], prob = n === 'ours' || n.startsWith('mos');
+      return `<div class="r"><i class="dot" style="width:8px;height:8px;border-radius:50%;background:${COLOR[n]}"></i>${N[n]}<b>${callOf(d, n, i) ? '비 온다' : '안 온다'}${prob ? ` (${Math.round(p * 100)}%)` : ''}</b></div>`; }).join('');
+    const obsTxt = w.proxy ? `추정 <b style="margin:0;padding:0 0 0 4px">${d.obs_mm[i] >= 1 ? '비 옴' : '안 옴'}</b>`
+      : `실제 <b style="margin:0;padding:0 0 0 4px">${d.obs_mm[i].toFixed(1)}mm</b>`;
+    ftip(ev, `<div style="margin-bottom:4px">${ymd(d.dates[i])} · ${obsTxt}</div>${rowsHtml}`);
+  };
+  el.querySelector('svg').onmouseleave = ftipOff;
+}
+
+function drawNino() {
+  const I = D.indices, x = I.dates.map(toDay), A = D.ablation;
+  const last = I.nino34[I.nino34.length - 1];
+  lineChart($('#ninoChart'), {
+    x, height: 200, xTicks: x.filter((t, i) => fromDay(t).getUTCMonth() === 0 && fromDay(t).getUTCDate() <= 7 && fromDay(t).getUTCFullYear() % 4 === 0),
+    xFmt: t => fromDay(t).getUTCFullYear(), yFmt: v => (v > 0 ? '+' : '') + v, zeroLine: true,
+    hlines: [{ v: 0.5, label: '엘니뇨' }, { v: -0.5, label: '라니냐' }],
+    shade: [toDay(A.test_range[0]), toDay(A.test_range[1])], shadeLabel: '시험 기간',
+    tipFmt: v => (v > 0 ? '+' : '') + v.toFixed(1) + '℃', tipTitle: t => ymd(fromDay(t).toISOString().slice(0, 10)),
+    endLabels: true, rightPad: 92, aria: '엘니뇨 지수 변화',
+    series: [{ label: 'Niño3.4', color: 'var(--c-ours)', values: I.nino34, width: 1.5, endLabel: `지금 ${last > 0 ? '+' : ''}${last.toFixed(1)}℃` }] });
+  const C = A.configs, keys = ['seoul', 'up', 'up_clim', 'persist', 'clim'];
+  const cols = [['mae_tmax', 0, '최고 1일'], ['mae_tmax', 2, '최고 3일'], ['mae_tmax', 6, '최고 7일'], ['mae_tmin', 0, '최저 1일'], ['mae_tmin', 6, '최저 7일'], ['brier', 0, '비 1일'], ['brier', 2, '비 3일']];
+  const best = cols.map(([k, i]) => Math.min(...keys.map(c => C[c][k][i])));
+  $('#ablTable').innerHTML = `<tr><th>우리 모델 설정 · 시험 ${ymd(A.test_range[0])}~${ymd(A.test_range[1])}</th>${cols.map(c => `<th>${c[2]}</th>`).join('')}</tr>` +
+    keys.map(c => `<tr><td>${C[c].name}</td>${cols.map(([k, i], j) => `<td class="${C[c][k][i] === best[j] ? 'best' : ''}">${k === 'brier' ? C[c][k][i].toFixed(3) : C[c][k][i].toFixed(2) + '℃'}</td>`).join('')}</tr>`).join('') +
+    `<tr><td colspan="8" style="color:var(--ink-2);border:0;padding-top:6px">기온은 평균 오차(℃), 비는 브라이어 점수(확률이 얼마나 빗나갔나, 0이 완벽). 모두 낮을수록 좋고, 굵은 글씨가 가장 좋은 값.</td></tr>`;
+  const u = C.up, uc = C.up_clim, s = C.seoul;
+  const d = (a, b) => (b - a);
+  const tx = (k, i, unit) => { const v = d(u[k][i], uc[k][i]); return `${v < 0 ? '' : '+'}${unit === '℃' ? v.toFixed(2) + '℃' : v.toFixed(3)}`; };
+  $('#ablVerdict').innerHTML = `<b>결론: 1주일 예보에는 기후 요인 효과가 아주 작아요.</b> 기후지수를 넣으면 최고기온 오차가 3일 앞 ${tx('mae_tmax', 2, '℃')}, 7일 앞 ${tx('mae_tmax', 6, '℃')},
+    최저기온 7일 앞 ${tx('mae_tmin', 6, '℃')} 바뀌었고, 하루 앞 비 점수는 ${tx('brier', 0)} 바뀌었어요. 씨앗을 바꿔 학습할 때 생기는 흔들림과 비슷한 크기예요.
+    엘니뇨는 며칠 뒤 날씨보다 <b>몇 달 동안의 평균</b>(겨울이 평년보다 따뜻할지, 여름 장마가 길지)에 영향을 주는 요인이라 그래요.
+    반면 <b>주변 7곳 날씨</b>를 넣었을 때는 하루 앞 최고기온 오차가 ${s.mae_tmax[0].toFixed(2)}→${u.mae_tmax[0].toFixed(2)}℃, 비 점수가 ${s.brier[0].toFixed(3)}→${u.brier[0].toFixed(3)}로 확실히 좋아졌어요.
+    지금은 엘니뇨 지수가 <b>${last > 0 ? '+' : ''}${last.toFixed(1)}℃</b>로 아주 강한 엘니뇨예요. 한 달·한 계절 단위 전망을 만든다면 이 값이 훨씬 중요해져요.`;
+}
+
+function drawTable() {
+  const w = W_(), S = w.scores;
+  const ks = [['mae_tmax', '최고 오차'], ['mae_tmin', '최저 오차'], ['bias_tmax', '최고 치우침'], ['csi', '비 맞힘'], ['pod', '알아챔'], ['prec', '"온다"→옴'], ['brier', '브라이어']];
+  let h = '';
+  for (let i = 0; i < 7; i++) {
+    h += `<table><tr><th>${i + 1}일 앞 (${w.n[i + 1]}일)</th>${ks.map(k => `<th>${k[1]}</th>`).join('')}</tr>` +
+      w.names.map(n => `<tr><td>${N[n]}</td>${ks.map(([k]) => `<td>${fmt(S[n][k][i], k)}</td>`).join('')}</tr>`).join('') + '</table>';
+  }
+  $('#fullTable').innerHTML = h;
+}
+
+let sigVar = 'mae_tmax';
+function drawSig() {
+  const w = W_(); if (!w.sig) return;
+  seg($('#sigSeg'), [['mae_tmax', '최고기온'], ['mae_tmin', '최저기온'], ['csi', '비 맞힘']], sigVar, k => { sigVar = k; drawSig(); });
+  const label = { kma_seamless: '기상청 KMA보다', nwp_mean: `여러 모델 평균(${w.mean_of.join('·')})보다`,
+    nwp_mean8: '최대 8개 모델 평균(ICON·GEM·Météo-France·CMA·UKMO 포함, 그날 있는 것만)보다', mos_v2: '지난번 보정 모델(3개 모델)보다', mos_v1: '첫 보정 모델보다' };
+  const order = ['kma_seamless', 'nwp_mean', 'nwp_mean8', 'mos_v2', 'mos_v1'].filter(k => w.sig[k]);
+  const cell = (r) => {
+    if (!r) return '<td>–</td>';
+    const isT = sigVar !== 'csi', better = isT ? r.hi < 0 : r.lo > 0, worse = isT ? r.lo > 0 : r.hi < 0;
+    const icon = better ? '▲' : worse ? '▼' : '≈', word = better ? '확실히 나음' : worse ? '확실히 못함' : '비슷';
+    const bg = better ? 'background:rgba(10,172,35,.12)' : worse ? 'background:rgba(220,60,61,.12)' : '';
+    const unit = isT ? '℃' : '';
+    return `<td style="${bg};text-align:center" data-tip="차이 ${r.diff > 0 ? '+' : ''}${r.diff.toFixed(2)}${unit} · 95% 범위 ${r.lo.toFixed(2)} ~ ${r.hi.toFixed(2)}${unit} · ${r.n}일">
+      <b>${icon}</b> ${r.diff > 0 ? '+' : ''}${r.diff.toFixed(2)}<div style="font-size:11px;color:var(--ink-2)">${word}</div></td>`;
+  };
+  $('#sigTable').innerHTML = `<table style="width:100%"><tr><th>보정 모델이…</th>${[1, 2, 3, 4, 5, 6, 7].map(l => `<th style="text-align:center">${l}일 앞</th>`).join('')}</tr>` +
+    order.map(k => `<tr><td>${label[k]}</td>${w.sig[k][sigVar].map(cell).join('')}</tr>`).join('') + '</table>';
+  $('#sigTable').querySelectorAll('[data-tip]').forEach(td => { td.onmousemove = ev => ftip(ev, td.dataset.tip); td.onmouseleave = ftipOff; });
+}
+
+let trustVar = 'tmax';
+function drawTrust() {
+  if (!D.mos) return;
+  seg($('#trustSeg'), [['tmax', '최고기온'], ['tmin', '최저기온']], trustVar, k => { trustVar = k; drawTrust(); });
+  const ms = ['ecmwf_ifs025', 'gfs_seamless', 'jma_seamless', 'kma_seamless'];
+  $('#trustLegend').innerHTML = ms.map(m => `<span><i class="cellk" style="background:${COLOR[m]}"></i>${N[m]}</span>`).join('');
+  const rows = D.mos.trust[trustVar];
+  $('#trust').innerHTML = rows.map(r => {
+    const w = ms.map(m => Math.max(r[m], 0)), tot = w.reduce((a, b) => a + b, 0) || 1;
+    const segs = ms.map((m, i) => { const pct = w[i] / tot * 100;
+      const ink = m === 'gfs_seamless' ? '#0b0b0b' : '#ffffff';
+      return `<div title="${N[m]} ${pct.toFixed(0)}%" data-m="${m}" data-p="${pct.toFixed(1)}" style="flex:${pct} 0 0;background:${COLOR[m]};color:${ink};height:22px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-variant-numeric:tabular-nums;border-radius:${i === 0 ? '4px 0 0 4px' : i === ms.length - 1 ? '0 4px 4px 0' : '0'}">${pct >= 9 ? Math.round(pct) + '%' : ''}</div>`; }).join('<div style="width:2px;flex:none"></div>');
+    return `<div style="display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;margin:5px 0;font-size:12.5px"><span style="color:var(--ink-2)">${r.lead}일 앞</span><div style="display:flex" class="trow" data-lead="${r.lead}">${segs}</div></div>`;
+  }).join('');
+  $('#trust').querySelectorAll('[data-m]').forEach(el => {
+    el.onmousemove = ev => ftip(ev, `<div class="r">${el.closest('.trow').dataset.lead}일 앞 ${trustVar === 'tmax' ? '최고' : '최저'}기온 · ${N[el.dataset.m]}<b>${el.dataset.p}%</b></div>`);
+    el.onmouseleave = ftipOff;
+  });
+}
+
+function drawLeadSeg() {
+  seg($('#leadSeg'), [1, 2, 3, 4, 5, 6, 7].map(l => [l, l + '일 앞']), lead, k => { lead = +k; drawLeadSeg(); drawBars(); });
+}
+
+function drawAll() {
+  seg($('#winSeg'), Object.entries(D.windows).map(([k, w]) => [k, w.label]), win, k => { win = k; drawAll(); });
+  drawLeadSeg();
+  seg($('#metSeg'), METS, met, k => { met = k; drawAll(); });
+  drawHeader(); drawSig(); drawBars(); drawLead(); drawTs(); drawStrip(); drawTable();
+}
+
+// 서버 없이 파일을 바로 열어도 되도록 compare.js(스크립트)로 먼저 읽고, 안 되면 compare.json
+new Promise((ok, fail) => {
+  const s = document.createElement('script');
+  s.src = 'compare.js?t=' + Date.now();
+  s.onload = () => window.COMPARE_DATA ? ok(window.COMPARE_DATA) : fail();
+  s.onerror = () => fetch('compare.json?' + Date.now()).then(r => r.json()).then(ok, fail);
+  document.head.appendChild(s);
+}).then(j => {
+  D = j; N = j.names; drawAll(); drawNino(); drawTrust();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { drawAll(); drawNino(); }, 150); });
+});
+</script>
+</body>
+</html>
