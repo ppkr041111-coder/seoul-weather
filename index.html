@@ -5,238 +5,184 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://api.open-meteo.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f4f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColor" content="#16204a">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="서울 날씨">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>">
 <title>서울 날씨</title>
 <!-- 카톡·메신저 링크 미리보기 카드 -->
-<meta name="description" content="서울 지금 날씨, 시간별 날씨, 7일 예보를 한눈에">
+<meta name="description" content="서울 지금 기온, 비·눈, 바람, 해 뜨고 지는 시간, 7일 예보">
 <meta property="og:type" content="website">
 <meta property="og:title" content="서울 날씨">
-<meta property="og:description" content="지금 날씨 · 시간별 날씨 · 7일 예보를 한눈에 (매일 저녁 갱신)">
+<meta property="og:description" content="지금 기온 · 비·눈 · 바람 · 일출·일몰 · 7일 예보 (매일 저녁 갱신)">
 <meta property="og:url" content="https://ppkr041111-coder.github.io/seoul-weather/">
 <meta property="og:image" content="https://ppkr041111-coder.github.io/seoul-weather/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="ko_KR">
 <style>
+  /* 화면 전체가 '지금 서울 하늘'. 색은 해 높이·구름·비로 계산해서 JS가 넣는다 */
   :root {
-    color-scheme: light;
-    --page: #f2f4f7; --surface: #ffffff; --ink: #191919; --ink-2: #5f5f5f; --ink-3: #8a8a8a;
-    --grid: #ececec; --axis: #c2c2c2; --border: rgba(11,11,11,0.06); --wash: rgba(11,11,11,0.045);
-    --rain: #1f6fd1; --rain-bg: rgba(37,125,224,0.12);
-    --line: #6a4ce2; --band: rgba(106,76,226,0.13); --clim: #00a383;
-    --tint-rain: linear-gradient(165deg, #dfecfc 0%, #ffffff 75%);
-    --tint-sun: linear-gradient(165deg, #fff0dc 0%, #ffffff 75%);
-    --tint-cloud: linear-gradient(165deg, #e8ebef 0%, #ffffff 75%);
-    --tint-night: linear-gradient(165deg, #e3e2f6 0%, #ffffff 75%);
-    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 20px rgba(0,0,0,.05);
-    --good: #0a8f2a;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --page: #0b0b0b; --surface: #191919; --ink: #f2f2f2; --ink-2: #a8a8a8; --ink-3: #7c7c7c;
-      --grid: #2e2e2e; --axis: #474747; --border: rgba(255,255,255,0.07); --wash: rgba(255,255,255,0.06);
-      --rain: #5aa2f2; --rain-bg: rgba(90,162,242,0.16);
-      --line: #9887ef; --band: rgba(152,135,239,0.18); --clim: #00b894;
-      --tint-rain: linear-gradient(165deg, #13263f 0%, #191919 75%);
-      --tint-sun: linear-gradient(165deg, #33240f 0%, #191919 75%);
-      --tint-cloud: linear-gradient(165deg, #25282c 0%, #191919 75%);
-      --tint-night: linear-gradient(165deg, #1e1c38 0%, #191919 75%);
-      --shadow: none; --good: #3ccf5e;
-    }
+    --sky: linear-gradient(180deg, #16204a, #363d6c);
+    --ground: #10131d;
+    --ink: #fff; --ink-2: rgba(255,255,255,.72); --ink-3: rgba(255,255,255,.5);
+    --glass: rgba(10,14,24,.5); --glass-line: rgba(255,255,255,.12); --wash: rgba(255,255,255,.08);
+    --rain: #8cc8ff; --snow: #dff1ff; --wind: #ffd08a; --sun: #ffbe7a;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--page); color: var(--ink);
-         font: 16px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif; }
-  .app { max-width: 480px; margin: 0 auto; padding: 0 12px calc(32px + env(safe-area-inset-bottom)); }
-  .num { font-variant-numeric: tabular-nums; }
-  a { color: inherit; }
+  html { -webkit-text-size-adjust: 100%; background: var(--ground); }
+  body { margin: 0; background: var(--ground); color: var(--ink);
+         font: 16px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", "Malgun Gothic", sans-serif;
+         transition: background .8s; }
   button { font: inherit; color: inherit; }
+  a { color: inherit; }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--mono); letter-spacing: .02em; }
 
-  /* 상단 바 */
-  .bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between;
-         padding: calc(10px + env(safe-area-inset-top)) 4px 10px; background: var(--page); }
-  .bar .city { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
-  .bar .date { font-size: 13.5px; color: var(--ink-2); }
-  .refresh { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface); box-shadow: var(--shadow);
-             font-size: 20px; cursor: pointer; display: grid; place-items: center; }
-  .refresh.spin span { animation: spin .8s linear infinite; display: inline-block; }
+  /* ---------- 하늘 + 서울 스카이라인 ---------- */
+  .hero { position: relative; background: var(--sky); padding: calc(18px + env(safe-area-inset-top)) 0 168px; overflow: hidden;
+          transition: background .8s; }
+  .hero::before { content: ""; position: absolute; inset: 0 0 45% 0; pointer-events: none;   /* 위쪽 글자 잘 읽히게 살짝 어둡게 */
+                  background: linear-gradient(180deg, rgba(0,0,0,.22), rgba(0,0,0,0)); }
+  .sunglow { position: absolute; inset: 0; pointer-events: none; }
+  .scene { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; pointer-events: none; }
+  .scene svg { width: 100%; height: 100%; display: block; }
+  .fx { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s; }
+  .fx.rain { opacity: 1; background: repeating-linear-gradient(104deg, transparent 0 11px, rgba(255,255,255,.16) 11px 12px, transparent 12px 23px);
+             background-size: 140px 140px; animation: fall .55s linear infinite; }
+  .fx.snow { opacity: 1; background-image: radial-gradient(rgba(255,255,255,.75) 1.2px, transparent 1.6px), radial-gradient(rgba(255,255,255,.5) 1px, transparent 1.4px);
+             background-size: 46px 46px, 31px 31px; background-position: 0 0, 15px 9px; animation: snowfall 7s linear infinite; }
+  @keyframes fall { to { background-position: -38px 140px; } }
+  @keyframes snowfall { to { background-position: 20px 460px, 0 310px; } }
+  @media (prefers-reduced-motion: reduce) { .fx { animation: none !important; } }
+
+  .wrap { position: relative; max-width: 520px; margin: 0 auto; padding: 0 20px; }
+  .top { display: flex; align-items: center; justify-content: space-between; }
+  .meta { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; color: var(--ink-2); text-transform: uppercase; line-height: 1.7;
+          text-shadow: 0 1px 8px rgba(0,0,0,.25); }
+  .meta .live { color: #ff9384; font-weight: 700; }
+  .meta .live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ff6b5b; margin: 0 6px 1px 0;
+                        animation: pulse 2s infinite; vertical-align: middle; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .refresh { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--glass-line); background: rgba(255,255,255,.1);
+             backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; display: grid; place-items: center; }
+  .refresh svg { width: 18px; height: 18px; }
+  .refresh.spin svg { animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 18px; margin-bottom: 12px; box-shadow: var(--shadow); }
-  .label { font-size: 14px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
-  .label .sub { font-weight: 500; color: var(--ink-3); margin-left: auto; font-size: 13px; }
-  .stale { background: #fff4d6; color: #6b4e00; border-radius: 14px; padding: 10px 14px; font-size: 14.5px; margin-bottom: 12px; }
-  @media (prefers-color-scheme: dark) { .stale { background: #3a2f10; color: #f2d58a; } }
+  .now { margin-top: 26px; text-shadow: 0 1px 18px rgba(0,0,0,.18); }
+  .now .temp { font-family: var(--serif); font-weight: 400; font-size: 120px; line-height: .86; letter-spacing: -0.04em; display: flex; align-items: flex-start; }
+  .now .temp sup { font-size: 46px; margin-top: 10px; letter-spacing: 0; }
+  .now .cond { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 21px; font-weight: 600; }
+  .now .cond svg { width: 30px; height: 30px; flex: none; }
+  .now .hl { font-size: 16px; font-weight: 500; color: var(--ink-2); margin-left: 4px; }
+  .now .hl b { color: var(--ink); font-weight: 700; }
+  .now .line { margin-top: 12px; font-size: 13.5px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .now .line b { color: var(--ink); font-weight: 600; }
+  .loading { font-family: var(--mono); font-size: 13px; color: var(--ink-2); margin-top: 40px; }
 
-  /* 지금 */
-  /* 지금 카드 배경 = 서울 하늘 (해 높이·구름·비로 색을 계산). 하늘 밝기에 맞춰 글자색을 바꾼다 */
-  .now { transition: background .8s; }
-  .now.sky-dark { --ink: #fff; --ink-2: rgba(255,255,255,.82); --ink-3: rgba(255,255,255,.64); --wash: rgba(255,255,255,.15); border-color: transparent; color: var(--ink); }
-  .now.sky-light { --ink: #13202e; --ink-2: rgba(19,32,46,.74); --ink-3: rgba(19,32,46,.56); --wash: rgba(255,255,255,.42); border-color: transparent; color: var(--ink); }
-  .now.sky-dark .t, .now.sky-dark .cond { text-shadow: 0 1px 12px rgba(0,0,0,.18); }
-  .stats.two { grid-template-columns: repeat(2, 1fr); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: pulse 2s infinite; }
-  @keyframes pulse { 50% { opacity: .3; } }
-  .now .main { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
-  .now .ic { font-size: 64px; line-height: 1; }
-  .now .t { font-size: 72px; font-weight: 800; letter-spacing: -0.04em; line-height: .95; }
-  .now .cond { font-size: 20px; font-weight: 700; margin-top: 2px; }
-  .now .hl { font-size: 15px; color: var(--ink-2); margin-top: 2px; }
-  .now .hl b { color: var(--ink); }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .stat { background: var(--wash); border-radius: 14px; padding: 10px 12px; }
-  .stat .k { font-size: 13px; color: var(--ink-2); }
-  .stat .v { font-size: 19px; font-weight: 800; }
-  .stat .v small { font-size: 13px; font-weight: 600; color: var(--ink-2); }
-  .off { font-size: 15px; color: var(--ink-2); padding: 14px 0 4px; }
-  .loading { font-size: 15px; color: var(--ink-3); padding: 18px 0; }
+  /* ---------- 유리 판 ---------- */
+  main { position: relative; margin-top: -92px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .panel { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 24px; padding: 16px 16px 14px; margin-bottom: 12px;
+           backdrop-filter: blur(22px) saturate(1.25); -webkit-backdrop-filter: blur(22px) saturate(1.25);
+           box-shadow: 0 10px 40px rgba(0,0,0,.22); }
+  .ph { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .ph h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--ink-2); }
+  .ph .side { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+  .stale { font-size: 14px; color: #ffe2a3; background: rgba(60,44,8,.55); border: 1px solid rgba(255,214,120,.25); border-radius: 14px; padding: 9px 13px; margin-bottom: 12px; }
+
+  /* 한 줄 요약: 비·바람 */
+  .brief { display: grid; gap: 8px; margin: 12px 0 4px; }
+  .brief div { display: flex; align-items: center; gap: 10px; font-size: 15.5px; font-weight: 600; }
+  .brief svg { width: 20px; height: 20px; flex: none; }
+  .brief .r { color: var(--rain); } .brief .w { color: var(--wind); }
+  .brief span.sub { color: var(--ink-2); font-weight: 500; }
 
   /* 시간별 */
-  .hours { display: flex; overflow-x: auto; gap: 2px; margin: 12px -18px 0; padding: 0 12px 4px; scroll-snap-type: x proximity;
-           scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .hours { display: flex; overflow-x: auto; margin: 10px -16px 0; padding: 0 10px; scroll-snap-type: x proximity; scrollbar-width: none; }
   .hours::-webkit-scrollbar { display: none; }
-  .hour { flex: none; width: 58px; text-align: center; padding: 8px 0 6px; border-radius: 16px; scroll-snap-align: start; }
+  .hour { flex: none; width: 56px; text-align: center; padding: 8px 0 7px; border-radius: 16px; scroll-snap-align: start; transition: background .3s; }
   .hour.first { background: var(--wash); }
-  .hour .h { font-size: 13px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
-  .hour .h.day { color: var(--ink); font-weight: 800; }
-  .hour .i { font-size: 26px; margin: 4px 0 2px; }
-  .hour .v { font-weight: 800; font-size: 17px; }
-  .hour .pp { font-size: 13px; color: var(--rain); font-weight: 700; min-height: 18px; }
-  .hour .pp.low { color: transparent; }
-  .scrollhint { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; }
-  /* 24시간 타임라인: 비 확률 막대 + 하늘색 띠 + 일출·일몰 */
-  .tl { position: relative; margin-top: 10px; touch-action: pan-y; }
-  .tl svg { width: 100%; display: block; }
-  .tlkey { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
-  .tlkey span { display: inline-flex; align-items: center; gap: 6px; }
-  .tlkey .kb { width: 10px; height: 10px; border-radius: 2px; background: var(--rain); }
-  .tlkey .ks { width: 22px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #1a2142, #c47a8c, #f2a76a, #8fc2f2); }
-  .hour.on { background: var(--rain-bg); }
+  .hour.on { background: rgba(140,200,255,.16); }
+  .hour .h { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+  .hour.first .h, .hour .h.day { color: var(--ink); font-weight: 700; }
+  .hour svg { width: 26px; height: 26px; margin: 6px auto 4px; display: block; }
+  .hour .t { font-family: var(--serif); font-size: 21px; line-height: 1.1; }
+  .hour .p { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--rain); min-height: 17px; margin-top: 4px; }
+  .hour .p.snow { color: var(--snow); }
+  .hour .w { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); min-height: 16px; }
+  .hour .w.strong { color: var(--wind); font-weight: 700; }
+  .key { display: flex; gap: 14px; font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 8px; }
+  .key i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 
-  /* 내일 */
-  .tomorrow .main { display: flex; align-items: center; gap: 14px; margin: 10px 0 0; }
-  .tomorrow .ic { font-size: 54px; line-height: 1; }
-  .tomorrow .temps { font-size: 40px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-  .tomorrow .temps span { color: var(--ink-3); font-weight: 700; font-size: 30px; }
-  .tomorrow .cond { font-size: 17px; font-weight: 700; margin-top: 4px; }
-  .tomorrow .rainbig { margin-left: auto; text-align: right; }
-  .tomorrow .rainbig b { display: block; font-size: 28px; color: var(--rain); line-height: 1.05; }
-  .tomorrow .rainbig.low b { color: var(--ink-3); }
-  .tomorrow .rainbig span { font-size: 13px; color: var(--ink-2); }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .chip { background: var(--wash); border-radius: 999px; padding: 8px 14px; font-size: 15.5px; font-weight: 700; }
-  .chip.key { background: var(--rain-bg); color: var(--ink); }
-
-  /* 이번 주 요약 */
-  .summary { display: flex; gap: 12px; align-items: flex-start; font-size: 16.5px; line-height: 1.6; }
-  .summary .e { font-size: 26px; line-height: 1.2; }
-  .summary b { font-weight: 800; }
+  /* 24시간 막대 (하늘색 띠 + 일출·일몰) */
+  .tl { position: relative; margin-top: 12px; touch-action: pan-y; }
+  .tl svg { width: 100%; display: block; overflow: visible; }
+  .tip { position: absolute; pointer-events: none; display: none; background: rgba(12,16,26,.92); border: 1px solid var(--glass-line);
+         border-radius: 12px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.3); white-space: nowrap; z-index: 5; }
+  .tip .r { display: flex; gap: 6px; color: var(--ink-2); }
+  .tip b { font-variant-numeric: tabular-nums; margin-left: auto; padding-left: 12px; color: var(--ink); }
 
   /* 7일 */
-  .week { padding: 14px 6px 6px; }
-  .week .label { padding: 0 12px 4px; }
-  .row { width: 100%; display: grid; grid-template-columns: 44px 30px 52px 32px 1fr 32px; align-items: center; gap: 5px;
-         background: none; border: 0; border-top: 1px solid var(--grid); padding: 0 12px; min-height: 64px; text-align: left; cursor: pointer; }
+  .row { display: grid; grid-template-columns: 50px 30px 1fr 30px 76px 30px; align-items: center; gap: 6px; min-height: 58px;
+         border-top: 1px solid var(--glass-line); }
   .row:first-of-type { border-top: 0; }
-  .row:active { background: var(--wash); }
-  .row:focus-visible { outline: 2px solid var(--line); outline-offset: -2px; border-radius: 12px; }
-  .row .d b { display: block; font-size: 16.5px; font-weight: 800; line-height: 1.2; }
-  .row .d span { font-size: 13px; color: var(--ink-3); }
-  .row .ic { font-size: 25px; text-align: center; }
-  .row .p { justify-self: start; font-size: 14.5px; font-weight: 800; color: var(--rain); background: var(--rain-bg); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-  .row .p.low { background: none; color: var(--ink-3); font-weight: 600; padding-left: 4px; }
-  .row .lo { text-align: right; color: var(--ink-3); font-weight: 700; font-size: 17px; }
-  .row .hi { font-weight: 800; font-size: 17px; }
-  .track { position: relative; height: 8px; background: var(--grid); border-radius: 4px; }
-  .seg { position: absolute; top: 0; bottom: 0; border-radius: 4px; overflow: hidden; }
+  .row .d b { display: block; font-size: 16px; font-weight: 700; line-height: 1.15; }
+  .row .d span { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .row svg.ic { width: 26px; height: 26px; }
+  .row .tags { display: flex; flex-direction: column; gap: 1px; font-family: var(--mono); font-size: 12px; font-weight: 700; padding-left: 4px; }
+  .row .tags .r { color: var(--rain); } .row .tags .s { color: var(--snow); } .row .tags .w { color: var(--wind); }
+  .row .tags .m { color: var(--ink-3); font-weight: 500; }
+  .row .lo { text-align: right; font-family: var(--serif); font-size: 19px; color: var(--ink-2); }
+  .row .hi { font-family: var(--serif); font-size: 19px; }
+  .track { position: relative; height: 6px; background: rgba(255,255,255,.1); border-radius: 3px; }
+  .seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; overflow: hidden; }
   .seg i { position: absolute; top: 0; bottom: 0; }
-  .detail { display: none; padding: 0 12px 14px; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .detail.open { display: grid; }
-  .detail .stat .v { font-size: 16px; }
-  .detail .wide { grid-column: 1 / -1; }
-  .week .hint { font-size: 12.5px; color: var(--ink-3); padding: 8px 12px 6px; }
+  .rows { margin-top: 6px; }
 
-  /* 기온 그래프 */
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin: 8px 0 6px; }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .sw { width: 16px; height: 0; border-top: 2px solid; display: inline-block; }
-  .sw.dash { border-top-style: dashed; }
-  .sw.band { height: 10px; border: 0; background: var(--band); }
-  .chart { position: relative; touch-action: pan-y; }
-  .chart svg { width: 100%; display: block; }
-  .tip { position: absolute; pointer-events: none; display: none; background: var(--surface); border: 1px solid var(--border);
-         border-radius: 12px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.14); white-space: nowrap; z-index: 5; }
-  .tip .r { display: flex; align-items: center; gap: 6px; }
-  .tip b { font-variant-numeric: tabular-nums; margin-left: auto; padding-left: 10px; }
-
-  details { font-size: 14.5px; color: var(--ink-2); }
-  details summary { cursor: pointer; font-weight: 700; color: var(--ink); padding: 4px 0; list-style-position: inside; }
-  details p { margin: 10px 0 0; line-height: 1.65; }
-  table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 14px; width: 100%; }
-  th, td { padding: 7px 6px 7px 0; text-align: right; border-bottom: 1px solid var(--grid); }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: var(--ink-2); font-weight: 600; }
-  .links { display: grid; gap: 8px; }
-  .links a { display: flex; justify-content: space-between; align-items: center; text-decoration: none; background: var(--surface);
-             border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; font-weight: 700; font-size: 15px; }
-  .links a span { color: var(--ink-3); }
-  .foot { font-size: 12.5px; color: var(--ink-3); text-align: center; margin-top: 14px; }
-
+  .foot { font-family: var(--mono); font-size: 11px; color: var(--ink-3); text-align: center; margin-top: 16px; line-height: 1.8; }
   @media (max-width: 360px) {
-    .now .t { font-size: 60px; } .now .ic { font-size: 52px; }
-    .row { grid-template-columns: 40px 28px 50px 30px 1fr 30px; gap: 4px; padding: 0 8px; }
+    .now .temp { font-size: 100px; }
+    .row { grid-template-columns: 44px 26px 1fr 28px 64px 28px; gap: 4px; }
   }
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="bar">
-    <div><div class="city">서울</div><div class="date" id="today"></div></div>
-    <button class="refresh" id="refresh" aria-label="새로 고침"><span>↻</span></button>
+<header class="hero" id="hero">
+  <div class="sunglow" id="sunglow"></div>
+  <div class="fx" id="fx"></div>
+  <div class="scene" id="scene" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="top">
+      <div class="meta"><span>서울 · Seoul</span> &nbsp;<span class="live" id="liveAt">LIVE</span><br><span id="today"></span></div>
+      <button class="refresh" id="refresh" aria-label="새로 고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg></button>
+    </div>
+    <div class="now" id="now"><div class="loading">하늘 보는 중…</div></div>
   </div>
+</header>
+
+<main class="wrap">
   <div class="stale" id="stale" hidden></div>
 
-  <section class="card now" id="now">
-    <div class="label"><i class="dot" aria-hidden="true"></i>지금<span class="sub" id="nowAt"></span></div>
-    <div id="nowBody"><div class="loading">실시간 날씨 불러오는 중…</div></div>
-  </section>
-
-  <section class="card" id="hoursCard" hidden>
-    <div class="label">앞으로 24시간<span class="sub">막대를 누르면 그 시간 날씨</span></div>
+  <section class="panel" id="dayPanel" hidden>
+    <div class="ph"><h2>앞으로 24시간</h2><span class="side">막대를 누르면 그 시간</span></div>
+    <div class="brief" id="brief"></div>
     <div class="tl" id="tl"></div>
-    <div class="tlkey"><span><i class="kb"></i>비 올 확률</span><span><i class="ks"></i>하늘 (밤 · 해 뜰 녘 · 낮)</span></div>
     <div class="hours" id="hours" aria-label="앞으로 24시간 시간별 날씨"></div>
-    <div class="scrollhint">옆으로 밀어서 보기 →</div>
+    <div class="key"><span><i style="background:var(--rain)"></i>비·눈 확률</span><span><i style="background:var(--wind)"></i>바람 m/s</span><span style="margin-left:auto">밀어서 보기 →</span></div>
   </section>
 
-  <section class="card tomorrow" id="tomorrow" hidden></section>
-
-  <section class="card summary" id="summary" hidden></section>
-
-  <section class="card week" id="weekCard" hidden>
-    <div class="label">7일 예보<span class="sub" id="madeAt"></span></div>
-    <div id="rows"></div>
-    <div class="hint">날짜를 누르면 강수량·바람·예년 기온이 보여요</div>
+  <section class="panel" id="weekPanel" hidden>
+    <div class="ph"><h2>7일 예보</h2><span class="side" id="weekSide"></span></div>
+    <div class="rows" id="rows"></div>
   </section>
 
-  <section class="card" id="chartCard" hidden>
-    <div class="label">기온 흐름</div>
-    <div class="legend">
-      <span><i class="sw" style="border-color:var(--line)"></i>예보 최고·최저</span>
-      <span><i class="sw dash" style="border-color:var(--clim)"></i>예년 이맘때</span>
-    </div>
-    <div class="chart" id="chart"></div>
-  </section>
-
-  <div class="foot" id="researchLink"><a href="research.html">연구용 화면</a></div>
-</div>
+  <div class="foot"><span id="madeAt"></span><br><span id="researchLink"><a href="research.html">연구용 화면</a></span></div>
+</main>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -246,88 +192,68 @@ const dt = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y,
 const iso = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 const r0 = v => Math.round(v) || 0;              // -0 방지
 const deg = v => `${r0(v)}°`;
-const signed = v => (v > 0 ? '+' : '') + v;
-const ampm = (h, m) => `${h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '밤'} ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
-let F = null;
+const part = h => h < 6 ? '새벽' : h < 12 ? '오전' : h < 18 ? '오후' : '밤';
+const ampm = (h, m) => `${part(h)} ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`;
+const hk = h => `${part(h)} ${((h + 11) % 12) + 1}시`;
+const hm = t => `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+const windMs = kmh => kmh == null ? null : kmh / 3.6;   // 7일 예보 파일의 바람은 km/h
+let F = null, LIVE = null;
 
-/* ---------- 날씨 문구 ---------- */
-// 7일 예보: 보정 모델의 비 예보(call·확률) + 모델들의 구름 평균
-function sky(d) {
-  const p = d.p, snow = d.tmax <= 2;
-  if (d.call && p >= 0.6) return { ic: snow ? '🌨️' : '🌧️', text: snow ? '눈 또는 비' : '비', kind: 'rain' };
-  if (d.call || p >= 0.3) return { ic: snow ? '🌨️' : '🌦️', text: snow ? '눈·비 가능' : '비 가능', kind: 'rain' };
-  const c = d.cloud;
-  if (c == null) return { ic: '🌤️', text: '비 소식 없음', kind: 'sun' };
-  if (c < 30) return { ic: '☀️', text: '맑음', kind: 'sun' };
-  if (c < 60) return { ic: '🌤️', text: '구름 조금', kind: 'sun' };
-  if (c < 85) return { ic: '⛅', text: '구름 많음', kind: 'cloud' };
-  return { ic: '☁️', text: '흐림', kind: 'cloud' };
+/* ---------- 아이콘 (선 그림) ---------- */
+const CLOUD = 'M7.5 18.5h9.25a3.75 3.75 0 0 0 .6-7.45A5.25 5.25 0 0 0 7.2 10.2 4.15 4.15 0 0 0 7.5 18.5z';
+const SUN_RAYS = (cx, cy, r1, r2) => [0, 45, 90, 135, 180, 225, 270, 315].map(a => {
+  const c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180);
+  return `M${(cx + c * r1).toFixed(2)} ${(cy + s * r1).toFixed(2)}L${(cx + c * r2).toFixed(2)} ${(cy + s * r2).toFixed(2)}`;
+}).join('');
+const MOON = (cx, cy, r) => `M${cx + r * .35} ${cy - r}A${r} ${r} 0 1 0 ${cx + r} ${cy + r * .4}A${r * .8} ${r * .8} 0 0 1 ${cx + r * .35} ${cy - r}z`;
+function icon(kind, label = '', cls = '') {
+  const sw = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+  let g = '';
+  const cloudUp = `<path d="${CLOUD}" transform="translate(0 -3)"/>`;
+  switch (kind) {
+    case 'clear-d': g = `<circle cx="12" cy="12" r="4.2" style="color:var(--sun)"/><path d="${SUN_RAYS(12, 12, 6.8, 9)}" style="color:var(--sun)"/>`; break;
+    case 'clear-n': g = `<path d="${MOON(11, 12, 7)}"/>`; break;
+    case 'partly-d': g = `<g mask="url(#mk)" style="color:var(--sun)"><circle cx="8.6" cy="8.2" r="3"/><path d="${SUN_RAYS(8.6, 8.2, 4.8, 6.3)}"/></g><path d="${CLOUD}" transform="translate(2.2 1.6) scale(.88)"/>`; break;
+    case 'partly-n': g = `<g mask="url(#mk)"><path d="${MOON(9, 8, 4.6)}"/></g><path d="${CLOUD}" transform="translate(2.2 1.6) scale(.88)"/>`; break;
+    case 'cloud': g = `<path d="${CLOUD}" transform="translate(0 -1)"/>`; break;
+    case 'fog': g = `<path d="M4 9h16M6 13h12M4 17h16"/>`; break;
+    case 'rain': g = cloudUp + `<path d="M9 18.2l-1.1 2.8M12.6 18.2l-1.1 2.8M16.2 18.2l-1.1 2.8" style="color:var(--rain)"/>`; break;
+    case 'snow': g = cloudUp + `<g style="color:var(--snow)"><circle cx="8.6" cy="19.2" r=".9" fill="currentColor"/><circle cx="12.3" cy="20.8" r=".9" fill="currentColor"/><circle cx="16" cy="19.2" r=".9" fill="currentColor"/></g>`; break;
+    case 'thunder': g = cloudUp + `<path d="M12.8 16.5l-2.2 3.4h3l-2.2 3.4" style="color:var(--wind)"/>`; break;
+  }
+  return `<svg viewBox="0 0 24 24" class="${cls}" ${sw} role="img" aria-label="${label}">${g}</svg>`;
 }
-// 실시간: WMO 날씨 코드
+const DROP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.5s6 6.8 6 10.9a6 6 0 0 1-12 0C6 10.3 12 3.5 12 3.5z"/></svg>';
+const WIND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8.5h11a2.75 2.75 0 1 0-2.6-3.6M3 12.5h15.5a2.75 2.75 0 1 1-2.6 3.6M3 16.5h7"/></svg>';
+
+/* 날씨 코드 → 아이콘·말 */
+const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
+const wetCode = c => c >= 51 && c !== 45 && c !== 48;
 function wmo(code, isDay) {
-  const night = isDay === 0;
+  const n = isDay === 0;
   const M = {
-    0: [night ? '🌙' : '☀️', '맑음', 'sun'], 1: [night ? '🌙' : '🌤️', '대체로 맑음', 'sun'], 2: [night ? '☁️' : '⛅', '구름 조금', 'cloud'], 3: ['☁️', '흐림', 'cloud'],
-    45: ['🌫️', '안개', 'cloud'], 48: ['🌫️', '안개', 'cloud'], 51: ['🌦️', '약한 이슬비', 'rain'], 53: ['🌦️', '이슬비', 'rain'], 55: ['🌧️', '강한 이슬비', 'rain'],
-    56: ['🌧️', '어는 이슬비', 'rain'], 57: ['🌧️', '어는 이슬비', 'rain'], 61: ['🌧️', '약한 비', 'rain'], 63: ['🌧️', '비', 'rain'], 65: ['🌧️', '강한 비', 'rain'],
-    66: ['🌧️', '어는 비', 'rain'], 67: ['🌧️', '어는 비', 'rain'], 71: ['🌨️', '약한 눈', 'rain'], 73: ['🌨️', '눈', 'rain'], 75: ['❄️', '많은 눈', 'rain'], 77: ['🌨️', '싸락눈', 'rain'],
-    80: ['🌦️', '약한 소나기', 'rain'], 81: ['🌧️', '소나기', 'rain'], 82: ['⛈️', '강한 소나기', 'rain'], 85: ['🌨️', '눈 소나기', 'rain'], 86: ['❄️', '강한 눈 소나기', 'rain'],
-    95: ['⛈️', '뇌우', 'rain'], 96: ['⛈️', '우박 동반 뇌우', 'rain'], 99: ['⛈️', '우박 동반 뇌우', 'rain'],
+    0: [n ? 'clear-n' : 'clear-d', '맑음'], 1: [n ? 'clear-n' : 'clear-d', '대체로 맑음'], 2: [n ? 'partly-n' : 'partly-d', '구름 조금'], 3: ['cloud', '흐림'],
+    45: ['fog', '안개'], 48: ['fog', '안개'], 51: ['rain', '약한 이슬비'], 53: ['rain', '이슬비'], 55: ['rain', '강한 이슬비'], 56: ['rain', '어는 이슬비'], 57: ['rain', '어는 이슬비'],
+    61: ['rain', '약한 비'], 63: ['rain', '비'], 65: ['rain', '강한 비'], 66: ['rain', '어는 비'], 67: ['rain', '어는 비'],
+    71: ['snow', '약한 눈'], 73: ['snow', '눈'], 75: ['snow', '많은 눈'], 77: ['snow', '싸락눈'],
+    80: ['rain', '약한 소나기'], 81: ['rain', '소나기'], 82: ['rain', '강한 소나기'], 85: ['snow', '눈 소나기'], 86: ['snow', '강한 눈 소나기'],
+    95: ['thunder', '뇌우'], 96: ['thunder', '우박 동반 뇌우'], 99: ['thunder', '우박 동반 뇌우'],
   };
-  let [ic, text, kind] = M[code] || ['🌡️', '–', 'cloud'];
-  if (night && ic === '🌦️') ic = '🌧️';            // 해 그림이 들어간 아이콘은 밤엔 쓰지 않음
-  if (night && kind !== 'rain') kind = 'night';
-  return { ic, text, kind };
+  const [ic, text] = M[code] || ['cloud', '–'];
+  return { ic, text, wet: wetCode(code), snow: SNOW_CODES.has(code) };
 }
-const amount = mm => mm == null || mm < 0.1 ? '' : mm < 1 ? '1mm 미만' : `약 ${Math.round(mm)}mm`;
-const windMs = kmh => kmh == null ? null : kmh / 3.6;
-const windWord = ms => ms == null ? '' : ms < 2 ? '거의 없음' : ms < 4 ? '약함' : ms < 7 ? '조금 셈' : '강함';
-function anomWord(d) {
-  const a = r0(d.tmax - d.clim_tmax);
-  return a >= 3 ? `예년보다 ${a}° 따뜻` : a <= -3 ? `예년보다 ${-a}° 추움` : '예년과 비슷';
-}
-function advice(d) {
-  const out = [];
-  if (d.p >= 0.6) out.push(['☂️ 우산 꼭 챙기세요', true]);
-  else if (d.p >= 0.3) out.push(['🌂 작은 우산 챙기세요', true]);
-  if (d.tmin <= -5) out.push(['🧣 많이 추워요', false]);
-  else if (d.tmin <= 0) out.push(['🧥 아침엔 영하', false]);
-  if (d.tmax - d.tmin >= 10) out.push(['🌡️ 일교차 커요', false]);
-  if (windMs(d.wind) >= 7) out.push(['💨 바람 강해요', false]);
-  if (out.length < 2) out.push([`🌡️ ${anomWord(d)}`, false]);
-  if (!out.some(o => o[1]) && d.p < 0.3) out.unshift(['👍 우산 필요 없어요', false]);
-  return out.slice(0, 3);
+// 7일 예보: 보정 모델의 비 예보 + 모델들의 구름 평균
+function daySky(d) {
+  const snow = d.tmax <= 2, wet = d.call || d.p >= 0.3;
+  if (wet) return { ic: snow ? 'snow' : 'rain', text: snow ? '눈' : '비', snow };
+  const c = d.cloud;
+  if (c == null || c < 30) return { ic: 'clear-d', text: '맑음' };
+  if (c < 60) return { ic: 'partly-d', text: '구름 조금' };
+  return { ic: 'cloud', text: c < 85 ? '구름 많음' : '흐림' };
 }
 function dayName(d, today) {
   const diff = Math.round((dt(d.date) - dt(today)) / 86400000);
-  return diff === 0 ? '오늘' : diff === 1 ? '내일' : diff === 2 ? '모레' : WD[dt(d.date).getDay()] + '요일';
-}
-
-/* 이번 주 한눈에: 비 오는 날 묶기 + 가장 추운 아침 + 흐름 */
-function summarize(days, today) {
-  const label = d => dayName(d, today);
-  const groups = [];
-  days.forEach((d, i) => {
-    if (!(d.call || d.p >= 0.3)) return;
-    const g = groups[groups.length - 1];
-    if (g && g.end === i - 1) { g.end = i; g.maxP = Math.max(g.maxP, d.p); } else groups.push({ start: i, end: i, maxP: d.p });
-  });
-  const parts = [];
-  if (!groups.length) parts.push('7일 내내 <b>비 소식이 없어요</b>');
-  else parts.push(groups.map(g => {
-    const a = label(days[g.start]), b = label(days[g.end]);
-    const span = g.start === g.end ? a : g.end === g.start + 1 ? `${a}·${b}` : `${a}부터 ${b}까지`;
-    return `<b>${span}</b> ${g.maxP >= 0.6 ? '비' : '비 가능성'}`;
-  }).join(', ') + ' 소식이 있어요');
-  const cold = days.reduce((a, b) => (b.tmin < a.tmin ? b : a));
-  const first = days[0], last = days[days.length - 1];
-  if (last.tmax <= first.tmax - 4) parts.push(`점점 추워져서 <b>${label(cold)} 아침 ${deg(cold.tmin)}</b>가 가장 추워요`);
-  else if (last.tmax >= first.tmax + 4) parts.push(`점점 따뜻해져요. 가장 추운 아침은 ${label(cold)} ${deg(cold.tmin)}예요`);
-  else parts.push(`가장 추운 아침은 <b>${label(cold)} ${deg(cold.tmin)}</b>예요`);
-  const warm = days.filter(d => d.tmax - d.clim_tmax >= 3).length, coldN = days.filter(d => d.tmax - d.clim_tmax <= -3).length;
-  if (warm >= 4) parts.push('대체로 <b>예년보다 포근</b>해요');
-  else if (coldN >= 4) parts.push('대체로 <b>예년보다 추워요</b>');
-  return parts.join('. ') + '.';
+  return diff === 0 ? '오늘' : diff === 1 ? '내일' : diff === 2 ? '모레' : WD[dt(d.date).getDay()];
 }
 
 /* ---------- 서울 하늘 색: 해 높이(계산) + 구름 + 비 ---------- */
@@ -346,11 +272,12 @@ function sunPos(t) {  // 해 높이·방위(도). 하늘 색에 쓸 정도의 �
 }
 const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const mul = (a, k) => a.map(v => v * k);
 const rgb = c => `rgb(${c.map(Math.round).join(',')})`;
 // 해 높이별 하늘 (위쪽, 지평선 쪽): 밤 → 어스름 → 노을 → 낮
 const SKY = [[-18, '#0b1026', '#1a2142'], [-8, '#16204a', '#363d6c'], [-3, '#2f3f7a', '#c47a8c'], [2, '#5175b6', '#f2a76a'],
              [8, '#5b9bd9', '#f6d7a6'], [20, '#4b90de', '#bcdcf8'], [50, '#3d88de', '#d3eaff']].map(([e, a, b]) => [e, hex(a), hex(b)]);
-const GRAY_DAY = [hex('#8f9aa7'), hex('#cdd4dc')], GRAY_NIGHT = [hex('#1f232b'), hex('#343944')];
+const GRAY_DAY = [hex('#7d8896'), hex('#c3cad3')], GRAY_NIGHT = [hex('#1b1f27'), hex('#30353f')];
 function skyAt(el, cloud, wet) {
   let i = 0; while (i < SKY.length - 2 && el > SKY[i + 1][0]) i++;
   const [e0, a0, b0] = SKY[i], [e1, a1, b1] = SKY[i + 1], t = Math.min(1, Math.max(0, (el - e0) / (e1 - e0)));
@@ -359,69 +286,152 @@ function skyAt(el, cloud, wet) {
   const gray = [mix(GRAY_NIGHT[0], GRAY_DAY[0], dayF), mix(GRAY_NIGHT[1], GRAY_DAY[1], dayF)];
   const k = Math.min(1, Math.min(1, Math.max(0, ((Number.isFinite(cloud) ? cloud : 0) - 25) / 75)) * 0.85 + (wet ? 0.15 : 0));
   top = mix(top, gray[0], k); bot = mix(bot, gray[1], k);
-  if (wet) { top = top.map(v => v * 0.85); bot = bot.map(v => v * 0.88); }
-  const mid = mix(top, bot, 0.5), lum = (0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2]) / 255;
-  return { top, bot, mid: mix(top, bot, 0.45), dark: lum < 0.55 };
-}
-function paintSky(c, w) {
-  const s = sunPos(kst(c.time)), cloud = Number(c.cloud_cover), wet = w.kind === 'rain', k = skyAt(s.el, cloud, wet);
-  let bg = `linear-gradient(180deg, ${rgb(k.top)} 0%, ${rgb(k.bot)} 100%)`;
-  if (s.el > -3 && !(cloud > 75) && !wet) {   // 해가 보이면 그 자리(남쪽을 보고 선 방향)에 햇빛 번짐
-    const x = Math.min(92, Math.max(8, 50 + (s.az - 180) / 90 * 42)), y = Math.max(6, 78 - s.el * 2.2);
-    bg = `radial-gradient(circle at ${x.toFixed(0)}% ${y.toFixed(0)}%, rgba(255,244,214,.75) 0, rgba(255,236,190,.28) 14%, transparent 40%), ` + bg;
-  }
-  const now = $('#now');
-  now.className = `card now ${k.dark ? 'sky-dark' : 'sky-light'}`;
-  now.style.background = bg;
+  if (wet) { top = mul(top, 0.82); bot = mul(bot, 0.86); }
+  return { top, bot, mid: mix(top, bot, 0.45) };
 }
 
-/* ---------- 24시간 타임라인 ---------- */
-let LIVE = null;
+/* ---------- 서울 스카이라인 (북한산 능선 · 남산타워 · 빌딩) ---------- */
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function drawScene(sky, night) {
+  const base = mix(sky.bot, sky.top, 0.35);
+  const c1 = mul(base, 0.7), c2 = mul(base, 0.46), c3 = mul(base, 0.3), ground = mul(base, 0.17);
+  const W = 400, H = 190, R = rng(7);
+  let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">`;
+  s += `<path d="M0 104 C24 88 40 74 62 84 S96 58 122 72 S150 50 172 66 S214 54 236 70 S286 62 312 76 S360 60 400 74 V${H} H0Z" fill="${rgb(c1)}"/>`;
+  // 남산 + N서울타워
+  const tx = 292;
+  s += `<path d="M232 130 C252 112 272 102 ${tx} 101 S330 110 350 128 V${H} H232Z" fill="${rgb(mix(c1, c2, .55))}"/>`;
+  s += `<rect x="${tx - 1.2}" y="58" width="2.4" height="44" fill="${rgb(mix(c1, c2, .75))}"/><rect x="${tx - 5}" y="68" width="10" height="6.5" rx="2.5" fill="${night ? '#ffd9a0' : rgb(mix(c1, c2, .75))}"/>`;
+  s += `<path d="M${tx} 46V58" stroke="${rgb(mix(c1, c2, .75))}" stroke-width="1"/>`;
+  if (night) s += `<circle cx="${tx}" cy="71" r="9" fill="#ffd9a0" opacity=".18"/><circle cx="${tx}" cy="46" r="1.3" fill="#ff7a6b"/>`;
+  // 빌딩 두 줄 (뒤 c2, 앞 c3), 밤에는 창문 불빛
+  const row = (yBase, hMin, hMax, col, lightP, skip) => {
+    let x = -4, out = '';
+    while (x < W) {
+      const w = 9 + R() * 16, h = hMin + R() * (hMax - hMin);
+      if (!(skip && x > skip[0] && x < skip[1])) {
+        out += `<rect x="${x.toFixed(1)}" y="${(yBase - h).toFixed(1)}" width="${w.toFixed(1)}" height="${(h + H - yBase).toFixed(1)}" fill="${rgb(col)}"/>`;
+        if (night) for (let wy = yBase - h + 4; wy < yBase - 2; wy += 5) for (let wx = x + 2.5; wx < x + w - 2.5; wx += 4)
+          if (R() < lightP) out += `<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="1.6" height="1.8" fill="#ffd27a" opacity="${(.45 + R() * .5).toFixed(2)}"/>`;
+      }
+      x += w + 1 + R() * 3;
+    }
+    return out;
+  };
+  s += row(160, 12, 46, c2, .22, [256, 330]);
+  s += row(H, 18, 40, c3, .14, null);
+  s += `<rect x="0" y="${H - 6}" width="${W}" height="6" fill="${rgb(ground)}"/></svg>`;
+  $('#scene').innerHTML = s;
+  return ground;
+}
+
+function paintSky(c, w) {
+  const s = sunPos(kst(c.time)), cloud = Number(c.cloud_cover), k = skyAt(s.el, cloud, w.wet);
+  $('#hero').style.setProperty('--sky', `linear-gradient(180deg, ${rgb(k.top)} 0%, ${rgb(k.bot)} 100%)`);
+  // 해가 보이면 그 자리(남쪽을 보고 선 방향)에 햇빛 번짐
+  const glow = $('#sunglow');
+  if (s.el > -3 && !(cloud > 75) && !w.wet) {
+    const x = Math.min(92, Math.max(8, 50 + (s.az - 180) / 90 * 42)), y = Math.max(6, 70 - s.el * 2.1);
+    glow.style.background = `radial-gradient(circle at ${x.toFixed(0)}% ${y.toFixed(0)}%, rgba(255,244,214,.7) 0, rgba(255,236,190,.25) 13%, transparent 38%)`;
+  } else glow.style.background = '';
+  const ground = drawScene(k, s.el < -4);
+  document.documentElement.style.setProperty('--ground', rgb(ground));
+  $('#themeColor').setAttribute('content', rgb(k.top));
+  $('#fx').className = `fx ${w.snow ? 'snow' : w.wet ? 'rain' : ''}`;
+}
+
+/* ---------- 지금 ---------- */
+function drawNow() {
+  if (!LIVE) return;
+  const { c, dl, w } = LIVE, today = iso(new Date());
+  const mos = F && F.days.find(d => d.date === today);   // 오늘 최고·최저는 우리 보정 예보를 우선
+  const hi = mos ? mos.tmax : dl.temperature_2m_max[0], lo = mos ? mos.tmin : dl.temperature_2m_min[0];
+  const sr = kst(dl.sunrise[0]), ss = kst(dl.sunset[0]);
+  $('#now').innerHTML = `
+    <div class="temp num">${r0(c.temperature_2m)}<sup>°</sup></div>
+    <div class="cond">${icon(w.ic, w.text)}<span>${w.text}</span><span class="hl num">최고 <b>${deg(hi)}</b> · 최저 <b>${deg(lo)}</b></span></div>
+    <div class="line num"><span>체감 <b>${deg(c.apparent_temperature)}</b></span><span>바람 <b>${Number(c.wind_speed_10m).toFixed(1)}</b> m/s</span>
+      <span>일출 <b>${hm(sr)}</b></span><span>일몰 <b>${hm(ss)}</b></span></div>`;
+}
+
+/* ---------- 앞으로 24시간: 한 줄 요약 + 막대 + 시간별 ---------- */
+function brief(h) {
+  const N = h.time.length - 1, T = h.time.map(kst), today = iso(new Date());
+  const when = i => (iso(T[i]) !== today ? '내일 ' : '') + hk(T[i].getHours());
+  const pp = i => Number(h.precipitation_probability[i]) || 0, ws = i => Number(h.wind_speed_10m[i]) || 0;
+  const idx = [...Array(N).keys()];
+  const wet = idx.filter(i => pp(i) >= 50 || wetCode(Number(h.weather_code[i])));
+  const maxP = Math.max(...idx.map(pp));
+  let rain;
+  if (wet.length) {
+    const snow = wet.some(i => SNOW_CODES.has(Number(h.weather_code[i])) || Number(h.temperature_2m[i]) <= 0.5);
+    const word = snow ? '눈' : '비', a = wet[0], b = wet[wet.length - 1];
+    rain = a === 0 ? (b >= N - 1 ? `지금부터 하루 종일 ${word}` : `지금 ${word} · ${when(b + 1)}쯤 그쳐요`)
+                   : `${when(a)}부터 ${word}`;
+    rain += ` <span class="sub">최대 ${r0(maxP)}%</span>`;
+  } else rain = maxP >= 30 ? `비 올 수도 있어요 <span class="sub">최대 ${r0(maxP)}%</span>` : `비·눈 소식 없어요 <span class="sub">최대 ${r0(maxP)}%</span>`;
+  const strong = idx.filter(i => ws(i) >= 5), maxW = Math.max(...idx.map(ws));
+  let wind;
+  if (strong.length) {
+    const a = strong[0], b = strong[strong.length - 1];
+    wind = `${a === b ? when(a) : `${when(a)}~${when(b).replace('내일 ', '')}`} 바람 강해요 <span class="sub">최대 ${maxW.toFixed(1)} m/s</span>`;
+  } else wind = `바람 약해요 <span class="sub">최대 ${maxW.toFixed(1)} m/s</span>`;
+  $('#brief').innerHTML = `<div><span class="r">${DROP}</span><span>${rain}</span></div><div><span class="w">${WIND}</span><span>${wind}</span></div>`;
+}
+
+function drawHours(h, c) {
+  const today = iso(new Date());
+  $('#hours').innerHTML = h.time.map((t, i) => {
+    // 외부 응답 값은 숫자로만 바꿔서 화면에 넣음 (문자열이 그대로 HTML이 되지 않게)
+    const tt = kst(t), hr = tt.getHours(), code = Number(h.weather_code[i]), hw = wmo(code, Number(h.is_day[i]));
+    const pp = r0(Number(h.precipitation_probability[i]) || 0), ws = Number(h.wind_speed_10m[i]) || 0;
+    const lab = i === 0 ? '지금' : hr === 0 ? (iso(tt) !== today ? '내일' : '0시') : `${hr}시`;
+    return `<div class="hour ${i === 0 ? 'first' : ''}"><div class="h ${hr === 0 && i ? 'day' : ''}">${lab}</div>
+      ${icon(hw.ic, hw.text)}<div class="t num">${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</div>
+      <div class="p num ${hw.snow ? 'snow' : ''}">${pp >= 20 ? pp + '%' : ''}</div>
+      <div class="w num ${ws >= 5 ? 'strong' : ''}">${r0(ws)}</div></div>`;
+  }).join('');
+}
+
 function drawTimeline() {
   if (!LIVE) return;
-  const { h, dl, c } = LIVE, el = $('#tl'), W = el.clientWidth || 420, H = 84, l = 8, r = 8;
+  const { h, dl, c } = LIVE, el = $('#tl'), W = el.clientWidth || 420, H = 64, l = 6, r = 6;
   const N = h.time.length, T = h.time.map(kst), t0 = T[0].getTime(), span = T[N - 1].getTime() - t0;
   const X = ms => l + (ms - t0) / span * (W - l - r), step = (W - l - r) / (N - 1);
-  const BASE = 36, BH = 30, BAND = 42;
-  const pp = i => { const v = Number(h.precipitation_probability[i]); return Number.isFinite(v) ? v : 0; };
+  const BASE = 26, BH = 22, BAND = 32;
+  const pp = i => Number(h.precipitation_probability[i]) || 0;
   let s = `<defs><linearGradient id="tlg" x1="0" x2="1">`;
   for (let q = 0; q <= (N - 1) * 4; q++) {   // 15분 간격으로 하늘색 (해 뜨고 질 때 색이 빨리 바뀜)
     const i = Math.min(N - 1, Math.floor(q / 4)), t = new Date(t0 + q * 900000);
-    const k = skyAt(sunPos(t).el, Number(h.cloud_cover[i]), wmo(Number(h.weather_code[i]), 1).kind === 'rain');
-    s += `<stop offset="${(q / ((N - 1) * 4) * 100).toFixed(2)}%" stop-color="${rgb(k.mid)}"/>`;
+    const k = skyAt(sunPos(t).el, Number(h.cloud_cover[i]), wetCode(Number(h.weather_code[i])));
+    s += `<stop offset="${(q / ((N - 1) * 4) * 100).toFixed(2)}%" stop-color="${rgb(mix(k.mid, k.top, .25))}"/>`;
   }
   s += `</linearGradient></defs>`;
-  for (const y of [BASE - BH / 2, BASE - BH]) s += `<line x1="${l}" x2="${W - r}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
   for (let i = 0; i < N - 1; i++) {
     const p = pp(i); if (p < 10) continue;
     const bh = Math.max(3, p / 100 * BH);
-    s += `<rect x="${(X(T[i].getTime()) + 1.5).toFixed(1)}" y="${(BASE - bh).toFixed(1)}" width="${Math.max(1, step - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--rain)" opacity="${p >= 30 ? 0.9 : 0.4}"/>`;
+    s += `<rect x="${(X(T[i].getTime()) + 1.2).toFixed(1)}" y="${(BASE - bh).toFixed(1)}" width="${Math.max(1, step - 2.4).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="var(--rain)" opacity="${p >= 30 ? 0.9 : 0.35}"/>`;
   }
-  s += `<line x1="${l}" x2="${W - r}" y1="${BASE + .5}" y2="${BASE + .5}" stroke="var(--axis)"/>`;
-  s += `<rect x="${l}" y="${BAND}" width="${W - l - r}" height="12" rx="6" fill="url(#tlg)" stroke="var(--border)"/>`;
-  // 글자 자리 겹치지 않게: 지금 > 일출·일몰 > 6시간 눈금
+  s += `<rect x="${l}" y="${BAND}" width="${W - l - r}" height="10" rx="5" fill="url(#tlg)" stroke="rgba(255,255,255,.18)"/>`;
   const placed = [], labels = [];
-  const put = (x, text, anchor, strong) => {
-    const w = text.length * 7 + 6, x0 = anchor === 'start' ? x : x - w / 2, x1 = x0 + w;
-    if (x0 < 0 || x1 > W + 2 || placed.some(([a, b]) => x0 < b + 4 && x1 > a - 4)) return false;
+  const put = (x, text, anchor, color) => {   // 글자 자리 겹치지 않게: 지금 > 일출·일몰 > 6시간 눈금
+    const w = text.length * 6.8 + 6, x0 = anchor === 'start' ? x : x - w / 2, x1 = x0 + w;
+    if (x0 < -2 || x1 > W + 2 || placed.some(([a, b]) => x0 < b + 4 && x1 > a - 4)) return;
     placed.push([x0, x1]);
-    labels.push(`<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${anchor}" font-size="12" ${strong ? 'font-weight="700" fill="var(--ink)"' : 'fill="var(--ink-2)"'}>${text}</text>`);
-    return true;
+    labels.push(`<text x="${x.toFixed(1)}" y="${H - 4}" text-anchor="${anchor}" font-size="11" font-family="var(--mono)" fill="${color}">${text}</text>`);
   };
-  const nowX = X(kst(c.time).getTime());
-  put(l, '지금', 'start', true);
-  const hm = t => `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+  put(l, '지금', 'start', '#fff');
   [['sunrise', '일출'], ['sunset', '일몰']].forEach(([k, name]) => (dl[k] || []).forEach(v => {
     const t = kst(v), ms = t.getTime(); if (ms <= t0 || ms >= t0 + span) return;
     const x = X(ms);
-    s += `<line x1="${x}" x2="${x}" y1="${BAND - 4}" y2="${BAND + 16}" stroke="var(--ink-2)" stroke-width="1.5"/>`;
-    put(x, `${name} ${hm(t)}`, 'middle', true);
+    s += `<line x1="${x}" x2="${x}" y1="${BAND - 3}" y2="${BAND + 14}" stroke="var(--sun)" stroke-width="1.5"/>`;
+    put(x, `${name} ${hm(t)}`, 'middle', 'var(--sun)');
   }));
-  T.forEach((t, i) => { const hr = t.getHours(); if (i && hr % 6 === 0) put(X(t.getTime()), hr === 0 ? '자정' : hr === 12 ? '정오' : `${hr}시`, 'middle', false); });
+  T.forEach((t, i) => { const hr = t.getHours(); if (i && hr % 6 === 0) put(X(t.getTime()), hr === 0 ? '자정' : hr === 12 ? '정오' : `${hr}시`, 'middle', 'rgba(255,255,255,.5)'); });
   s += labels.join('');
-  s += `<circle cx="${nowX}" cy="${BAND + 6}" r="6.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"/>`;
-  s += `<line class="cross" y1="2" y2="${BAND + 14}" stroke="var(--ink-2)" visibility="hidden"/>`;
-  s += `<rect class="hit" x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+  s += `<circle cx="${X(kst(c.time).getTime())}" cy="${BAND + 5}" r="6" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/>`;
+  s += `<line class="cross" y1="0" y2="${BAND + 12}" stroke="rgba(255,255,255,.7)" visibility="hidden"/>`;
+  s += `<rect class="hit" x="0" y="-6" width="${W}" height="${H + 6}" fill="transparent"/>`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="앞으로 24시간의 비 올 확률과 하늘, 일출·일몰 시각">${s}</svg><div class="tip"></div>`;
   const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = svg.querySelector('.cross'), hit = svg.querySelector('.hit');
   const pick = ev => {
@@ -430,12 +440,13 @@ function drawTimeline() {
     const t = T[i], hr = t.getHours(), hw = wmo(Number(h.weather_code[i]), Number(h.is_day[i]));
     const cx = X(t.getTime()) + step / 2;
     cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
-    tip.innerHTML = `<div style="margin-bottom:4px;font-weight:700">${i === 0 ? '지금' : ampm(hr, 0)} ${hw.ic} ${hw.text}</div>
-      <div class="r">기온<b>${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</b></div><div class="r">비 올 확률<b>${r0(pp(i))}%</b></div>`;
+    tip.innerHTML = `<div style="margin-bottom:4px;font-weight:700">${i === 0 ? '지금' : hk(hr)} · ${hw.text}</div>
+      <div class="r">기온<b>${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</b></div>
+      <div class="r">${hw.snow ? '눈' : '비'} 확률<b>${r0(pp(i))}%</b></div><div class="r">바람<b>${(Number(h.wind_speed_10m[i]) || 0).toFixed(1)} m/s</b></div>`;
     tip.style.display = 'block';
     const left = cx / W * rc.width;
     tip.style.left = Math.max(0, Math.min(rc.width - tip.offsetWidth, left + 14 + tip.offsetWidth > rc.width ? left - tip.offsetWidth - 14 : left + 14)) + 'px';
-    tip.style.top = '-6px';
+    tip.style.top = (-tip.offsetHeight - 6) + 'px';
     return i;
   };
   hit.onpointermove = pick;
@@ -444,174 +455,72 @@ function drawTimeline() {
     const i = pick(ev), box = $('#hours'), item = box.children[i];
     if (!item) return;
     [...box.children].forEach(n => n.classList.toggle('on', n === item && i > 0));
-    box.scrollTo({ left: item.offsetLeft - box.offsetLeft - 12, behavior: 'smooth' });
+    box.scrollTo({ left: item.offsetLeft - box.offsetLeft - 10, behavior: 'smooth' });
   };
 }
 
-/* ---------- 지금 + 시간별 (실시간, Open-Meteo에서 브라우저가 바로 받음) ---------- */
+/* ---------- 실시간 (Open-Meteo에서 브라우저가 바로 받음) ---------- */
 const LIVE_URL = 'https://api.open-meteo.com/v1/forecast?latitude=37.571&longitude=126.966&timezone=Asia%2FSeoul' +
-  '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,is_day,cloud_cover' +
-  '&hourly=temperature_2m,precipitation_probability,weather_code,is_day,cloud_cover&forecast_hours=25' +
-  '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=2&wind_speed_unit=ms';
+  '&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,is_day,cloud_cover' +
+  '&hourly=temperature_2m,precipitation_probability,weather_code,is_day,cloud_cover,wind_speed_10m&forecast_hours=25' +
+  '&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=2&wind_speed_unit=ms';
 async function loadLive() {
   try {
     const j = await (await fetch(LIVE_URL, { cache: 'no-store' })).json();
     const c = j.current, w = wmo(Number(c.weather_code), Number(c.is_day)), h = j.hourly, dl = j.daily;
-    const hh = +String(c.time).slice(11, 13), mm = +String(c.time).slice(14, 16);
-    c.wind_speed_10m = Number(c.wind_speed_10m);
+    LIVE = { c, h, dl, w };
+    $('#liveAt').textContent = `LIVE · ${ampm(+String(c.time).slice(11, 13), +String(c.time).slice(14, 16))}`;
     paintSky(c, w);
-    $('#nowAt').textContent = `${ampm(hh, mm)} 기준`;
-    const todayHL = dl ? `오늘 최고 <b>${deg(dl.temperature_2m_max[0])}</b> · 최저 <b>${deg(dl.temperature_2m_min[0])}</b>` : '';
-    $('#nowBody').innerHTML = `
-      <div class="main">
-        <div class="ic" aria-hidden="true">${w.ic}</div>
-        <div>
-          <div class="t num">${deg(c.temperature_2m)}</div>
-        </div>
-      </div>
-      <div class="cond">${w.text}</div>
-      <div class="hl num">${todayHL}</div>
-      <div class="stats">
-        <div class="stat"><div class="k">체감</div><div class="v num">${deg(c.apparent_temperature)}</div></div>
-        <div class="stat"><div class="k">습도</div><div class="v num">${r0(Number(c.relative_humidity_2m))}<small>%</small></div></div>
-        <div class="stat"><div class="k">바람</div><div class="v num">${c.wind_speed_10m.toFixed(1)}<small> m/s</small></div></div>
-      </div>`;
-    $('#hoursCard').hidden = false;
-    $('#hours').innerHTML = h.time.map((t, i) => {
-      // 외부 응답 값은 숫자로만 바꿔서 화면에 넣음 (문자열이 그대로 HTML이 되지 않게)
-      const hw = wmo(Number(h.weather_code[i]), Number(h.is_day[i])), hr = +String(t).slice(11, 13);
-      const pp = h.precipitation_probability[i] == null ? null : r0(Number(h.precipitation_probability[i]));
-      const lab = i === 0 ? '지금' : hr === 0 ? '내일' : `${hr}시`;
-      return `<div class="hour ${i === 0 ? 'first' : ''}"><div class="h ${hr === 0 && i ? 'day' : ''}">${lab}</div>
-        <div class="i" aria-label="${hw.text}">${hw.ic}</div><div class="v num">${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</div>
-        <div class="pp num ${pp == null || pp < 30 ? 'low' : ''}">${pp == null ? '·' : '💧' + pp + '%'}</div></div>`;
-    }).join('');
-    LIVE = { h, dl, c };
+    drawNow();
+    $('#dayPanel').hidden = false;
+    brief(h);
+    drawHours(h, c);
     drawTimeline();
   } catch (e) {
-    $('#now').style.background = ''; $('#now').className = 'card now';
-    $('#nowAt').textContent = '';
-    $('#nowBody').innerHTML = '<div class="off">인터넷에 연결되면 지금 날씨가 여기에 나와요.</div>';
+    $('#liveAt').textContent = 'OFFLINE';
+    $('#now').innerHTML = '<div class="loading">인터넷에 연결되면 지금 날씨가 나와요</div>';
   }
-}
-
-/* ---------- 내일 ---------- */
-function drawTomorrow(d, today) {
-  const s = sky(d), t = dt(d.date), ms = windMs(d.wind), p = Math.round(d.p * 100), amt = amount(d.mm);
-  $('#tomorrow').hidden = false;
-  $('#tomorrow').innerHTML = `
-    <div class="label">${dayName(d, today)}<span class="sub">${t.getMonth() + 1}월 ${t.getDate()}일 ${WDL[t.getDay()]}</span></div>
-    <div class="main">
-      <div class="ic" aria-hidden="true">${s.ic}</div>
-      <div>
-        <div class="temps num">${deg(d.tmax)} <span>/ ${deg(d.tmin)}</span></div>
-        <div class="cond">${s.text}</div>
-      </div>
-      <div class="rainbig num ${p < 30 ? 'low' : ''}"><b>${p}%</b><span>비 올 확률${amt && p >= 30 ? `<br>${amt}` : ''}</span></div>
-    </div>
-    <div class="chips">${advice(d).map(([a, key]) => `<span class="chip ${key ? 'key' : ''}">${a}</span>`).join('')}</div>
-    <div class="stats two">
-      <div class="stat"><div class="k">예년 이맘때</div><div class="v num">${deg(d.clim_tmax)}<small> / ${deg(d.clim_tmin)}</small></div></div>
-      <div class="stat"><div class="k">바람</div><div class="v num">${ms == null ? '–' : `${ms.toFixed(1)}<small> m/s · ${windWord(ms)}</small>`}</div></div>
-    </div>`;
 }
 
 /* ---------- 7일 ---------- */
 // 기온 막대 색: 실제 기온에 맞춰 (추우면 파랑 → 선선하면 회색 → 더우면 주황)
-const TSTOPS = [[-10, '#1d4fa8'], [0, '#2f7fe0'], [8, '#8ab4ea'], [15, '#b4b4b4'], [22, '#f5a25d'], [30, '#e8572a']];
+const TSTOPS = [[-10, '#3b6fd1'], [0, '#5a9cf0'], [8, '#9cc4f0'], [15, '#d0d0d0'], [22, '#f7b071'], [30, '#f06a3a']];
 function drawWeek(days, today) {
   const lo = Math.min(...days.map(d => d.tmin)), hi = Math.max(...days.map(d => d.tmax));
   const span = (hi - lo) || 1, pos = v => (v - lo) / span * 100;
   const grad = 'linear-gradient(90deg,' + TSTOPS.map(([t, c]) => `${c} ${pos(t).toFixed(1)}%`).join(',') + ')';
-  $('#weekCard').hidden = false;
-  $('#rows').innerHTML = days.map((d, i) => {
-    const s = sky(d), t = dt(d.date), p = Math.round(d.p * 100);
+  $('#weekPanel').hidden = false;
+  $('#rows').innerHTML = days.map(d => {
+    const s = daySky(d), t = dt(d.date), p = Math.round(d.p * 100), ms = windMs(d.wind);
     const a = pos(d.tmin), w = Math.max(pos(d.tmax) - a, 3);
-    const ms = windMs(d.wind), amt = amount(d.mm), name = dayName(d, today);
-    return `<button class="row" aria-expanded="false" aria-controls="dt${i}">
-        <span class="d"><b>${name.endsWith('요일') ? name.slice(0, 1) : name}</b><span class="num">${t.getMonth() + 1}/${t.getDate()}</span></span>
-        <span class="ic" aria-label="${s.text}">${s.ic}</span>
-        <span class="p num ${p < 30 ? 'low' : ''}" aria-label="비 올 확률 ${p}%">${p}%</span>
+    const tags = [];
+    if (d.call || p >= 30) tags.push(`<span class="${s.snow ? 's' : 'r'}">${s.snow ? '눈' : '비'} ${p}%</span>`);
+    else if (p >= 20) tags.push(`<span class="m">${p}%</span>`);
+    if (ms != null && ms >= 7) tags.push(`<span class="w">바람 ${r0(ms)}m/s</span>`);
+    return `<div class="row">
+        <span class="d"><b>${dayName(d, today)}</b><span class="num">${t.getMonth() + 1}/${t.getDate()}</span></span>
+        ${icon(s.ic, s.text, 'ic')}
+        <span class="tags num">${tags.join('')}</span>
         <span class="lo num">${deg(d.tmin)}</span>
         <span class="track" aria-hidden="true"><span class="seg" style="left:${a}%;width:${w}%"><i style="left:${-a / w * 100}%;width:${100 / w * 100}%;background:${grad}"></i></span></span>
         <span class="hi num">${deg(d.tmax)}</span>
-      </button>
-      <div class="detail" id="dt${i}">
-        <div class="stat"><div class="k">하늘</div><div class="v">${s.text}${d.cloud != null ? ` <small>구름 ${Math.round(d.cloud)}%</small>` : ''}</div></div>
-        <div class="stat"><div class="k">예상 강수량</div><div class="v num">${amt || '없음'}</div></div>
-        <div class="stat"><div class="k">바람</div><div class="v num">${ms == null ? '–' : `${ms.toFixed(1)}<small> m/s · ${windWord(ms)}</small>`}</div></div>
-        <div class="stat"><div class="k">예년 이맘때</div><div class="v num">${deg(d.clim_tmax)}<small> / ${deg(d.clim_tmin)}</small></div></div>
-        <div class="stat wide"><div class="k">예년과 비교</div><div class="v">${anomWord(d).replace('예년보다 ', '').replace('예년과 ', '')}</div></div>
       </div>`;
   }).join('');
-  $('#rows').onclick = e => {
-    const b = e.target.closest('.row'); if (!b) return;
-    const open = b.getAttribute('aria-expanded') !== 'true';
-    b.setAttribute('aria-expanded', open);
-    document.getElementById(b.getAttribute('aria-controls')).classList.toggle('open', open);
-  };
-}
-
-/* ---------- 기온 그래프 (터치하면 그날 값) ---------- */
-function niceStep(range, n) {
-  const raw = range / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
-  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
-}
-function drawChart(days, today) {
-  const el = $('#chart'), W = el.clientWidth || 420, H = 210, m = { l: 32, r: 40, t: 12, b: 28 };
-  const n = days.length, X = i => m.l + (n === 1 ? 0.5 : i / (n - 1)) * (W - m.l - m.r);
-  const vals = days.flatMap(d => [d.tmax, d.tmin, d.clim_tmax, d.clim_tmin]);
-  const step = niceStep(Math.max(...vals) - Math.min(...vals) || 1, 4);
-  const ymin = Math.floor(Math.min(...vals) / step) * step, ymax = Math.ceil(Math.max(...vals) / step) * step;
-  const Y = v => m.t + (1 - (v - ymin) / (ymax - ymin)) * (H - m.t - m.b);
-  let s = '';
-  for (let v = ymin; v <= ymax + 1e-9; v += step)
-    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 7}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink-2)">${v}°</text>`;
-  if (ymin < 0 && ymax > 0) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)"/>`;
-  days.forEach((d, i) => { const nm = dayName(d, today); s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" font-size="12.5" fill="var(--ink-2)">${nm.endsWith('요일') ? nm.slice(0, 1) : nm}</text>`; });
-  const line = (k, color, dash, width) => `<polyline fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${days.map((d, i) => `${X(i)},${Y(d[k])}`).join(' ')}"/>`;
-  s += line('clim_tmax', 'var(--clim)', true, 1.5) + line('clim_tmin', 'var(--clim)', true, 1.5);
-  s += line('tmax', 'var(--line)', false, 2.5) + line('tmin', 'var(--line)', false, 2.5);
-  days.forEach((d, i) => ['tmax', 'tmin'].forEach(k => s += `<circle cx="${X(i)}" cy="${Y(d[k])}" r="4.5" fill="var(--line)" stroke="var(--surface)" stroke-width="2"/>`));
-  const L = days[n - 1];
-  let yh = Y(L.tmax) + 4, yl = Y(L.tmin) + 4; if (yl - yh < 15) yl = yh + 15;
-  s += `<text x="${X(n - 1) + 9}" y="${yh}" font-size="12" fill="var(--ink)">최고</text><text x="${X(n - 1) + 9}" y="${yl}" font-size="12" fill="var(--ink)">최저</text>`;
-  s += `<line class="cross" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink-2)" visibility="hidden"/>`;
-  s += `<rect class="hit" x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="7일 최고·최저 기온 예보">${s}</svg><div class="tip"></div>`;
-  const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = svg.querySelector('.cross'), hit = svg.querySelector('.hit');
-  const show = ev => {
-    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
-    let i = 0; days.forEach((_, j) => { if (Math.abs(X(j) - px) < Math.abs(X(i) - px)) i = j; });
-    const d = days[i], t = dt(d.date);
-    cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
-    tip.innerHTML = `<div style="margin-bottom:4px;font-weight:700">${t.getMonth() + 1}/${t.getDate()} (${WD[t.getDay()]})</div>
-      <div class="r">최고<b>${d.tmax.toFixed(1)}°</b></div><div class="r">최저<b>${d.tmin.toFixed(1)}°</b></div>
-      <div class="r">예년<b>${d.clim_tmax.toFixed(1)}° / ${d.clim_tmin.toFixed(1)}°</b></div><div class="r">비 확률<b>${Math.round(d.p * 100)}%</b></div>`;
-    tip.style.display = 'block';
-    const left = X(i) / W * r.width;
-    tip.style.left = Math.max(0, Math.min(r.width - tip.offsetWidth, left + 14 + tip.offsetWidth > r.width ? left - tip.offsetWidth - 14 : left + 14)) + 'px';
-    tip.style.top = '4px';
-  };
-  hit.onpointermove = show; hit.onpointerdown = show;
-  hit.onpointerleave = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); };
+  const wetDays = days.filter(d => d.call || d.p >= 0.5).map(d => dayName(d, today));
+  $('#weekSide').textContent = wetDays.length ? `${days.some(d => (d.call || d.p >= 0.5) && d.tmax <= 2) ? '비·눈' : '비'} · ${wetDays.join(' ')}` : '비 소식 없음';
 }
 
 function render() {
   const f = F, now = new Date(), today = iso(now);
   const days = f.days.filter(d => d.date >= today);
   const made = new Date(f.made_at.replace(' ', 'T'));
-  $('#madeAt').textContent = `${made.getMonth() + 1}/${made.getDate()} ${ampm(made.getHours(), made.getMinutes())} 갱신`;
+  $('#madeAt').textContent = `7일 예보 ${made.getMonth() + 1}/${made.getDate()} ${ampm(made.getHours(), made.getMinutes())} 갱신 · 매일 저녁 8시`;
   const ageH = (now - made) / 3600000;
   $('#stale').hidden = ageH < 30;
-  if (ageH >= 30) $('#stale').textContent = `⚠️ 7일 예보가 ${Math.floor(ageH / 24)}일 전 것이에요. 컴퓨터가 켜지면 자동으로 새로 만들어요.`;
+  if (ageH >= 30) $('#stale').textContent = `7일 예보가 ${Math.floor(ageH / 24)}일 전 것이에요. 컴퓨터가 켜지면 자동으로 새로 만들어요.`;
   if (!days.length) return;
-  drawTomorrow(days[0], today);
-  $('#summary').hidden = false;
-  $('#summary').innerHTML = `<div class="e" aria-hidden="true">🗓️</div><div>${summarize(days, today)}</div>`;
   drawWeek(days, today);
-  $('#chartCard').hidden = false;
-  drawChart(days, today);
+  drawNow();
 }
 
 /* 7일 예보 읽기: 서버 없이 파일로 열어도 되게 forecast_mos.js(스크립트)를 먼저, 안 되면 json */
@@ -627,7 +536,7 @@ function loadForecast() {
       .then(r => r.ok ? r.json() : Promise.reject()).then(ok, fail);
     document.head.appendChild(s);
   }).then(j => { F = j; render(); })
-    .catch(() => { $('#madeAt').textContent = '예보 파일을 읽지 못했어요'; });
+    .catch(() => { $('#madeAt').textContent = '7일 예보 파일을 읽지 못했어요'; });
 }
 
 function showToday() { const t = new Date(); $('#today').textContent = `${t.getMonth() + 1}월 ${t.getDate()}일 ${WDL[t.getDay()]}`; }
@@ -637,12 +546,14 @@ async function refreshAll() {
   await Promise.allSettled([loadLive(), loadForecast()]);
   b.classList.remove('spin');
 }
+// 겹친 아이콘(해·달 + 구름)에서 구름 뒤를 가리는 마스크 — 한 번만 정의
+document.body.insertAdjacentHTML('afterbegin', `<svg width="0" height="0" style="position:absolute"><defs><mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/><path d="${CLOUD}" transform="translate(2.2 1.6) scale(.88)" fill="#000" stroke="#000" stroke-width="3.4"/></mask></defs></svg>`);
 if (/^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) $('#researchLink').hidden = true;  // 웹에는 연구용 화면을 안 올림
 $('#refresh').onclick = refreshAll;
 refreshAll();
 setInterval(loadLive, 10 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { showToday(); loadLive(); } });
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawTimeline(); if (F) drawChart(F.days.filter(d => d.date >= iso(new Date())), iso(new Date())); }, 150); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawTimeline, 150); });
 </script>
 </body>
 </html>
