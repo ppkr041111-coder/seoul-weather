@@ -76,8 +76,12 @@
   @media (prefers-color-scheme: dark) { .stale { background: #3a2f10; color: #f2d58a; } }
 
   /* 지금 */
-  .now.rain { background: var(--tint-rain); } .now.sun { background: var(--tint-sun); }
-  .now.cloud { background: var(--tint-cloud); } .now.night { background: var(--tint-night); }
+  /* 지금 카드 배경 = 서울 하늘 (해 높이·구름·비로 색을 계산). 하늘 밝기에 맞춰 글자색을 바꾼다 */
+  .now { transition: background .8s; }
+  .now.sky-dark { --ink: #fff; --ink-2: rgba(255,255,255,.82); --ink-3: rgba(255,255,255,.64); --wash: rgba(255,255,255,.15); border-color: transparent; color: var(--ink); }
+  .now.sky-light { --ink: #13202e; --ink-2: rgba(19,32,46,.74); --ink-3: rgba(19,32,46,.56); --wash: rgba(255,255,255,.42); border-color: transparent; color: var(--ink); }
+  .now.sky-dark .t, .now.sky-dark .cond { text-shadow: 0 1px 12px rgba(0,0,0,.18); }
+  .stats.two { grid-template-columns: repeat(2, 1fr); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: pulse 2s infinite; }
   @keyframes pulse { 50% { opacity: .3; } }
   .now .main { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; }
@@ -107,6 +111,14 @@
   .hour .pp { font-size: 13px; color: var(--rain); font-weight: 700; min-height: 18px; }
   .hour .pp.low { color: transparent; }
   .scrollhint { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; }
+  /* 24시간 타임라인: 비 확률 막대 + 하늘색 띠 + 일출·일몰 */
+  .tl { position: relative; margin-top: 10px; touch-action: pan-y; }
+  .tl svg { width: 100%; display: block; }
+  .tlkey { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+  .tlkey span { display: inline-flex; align-items: center; gap: 6px; }
+  .tlkey .kb { width: 10px; height: 10px; border-radius: 2px; background: var(--rain); }
+  .tlkey .ks { width: 22px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #1a2142, #c47a8c, #f2a76a, #8fc2f2); }
+  .hour.on { background: var(--rain-bg); }
 
   /* 내일 */
   .tomorrow .main { display: flex; align-items: center; gap: 14px; margin: 10px 0 0; }
@@ -197,8 +209,11 @@
   </section>
 
   <section class="card" id="hoursCard" hidden>
-    <div class="label">시간별 날씨<span class="sub">옆으로 밀어서 보기 →</span></div>
+    <div class="label">앞으로 24시간<span class="sub">막대를 누르면 그 시간 날씨</span></div>
+    <div class="tl" id="tl"></div>
+    <div class="tlkey"><span><i class="kb"></i>비 올 확률</span><span><i class="ks"></i>하늘 (밤 · 해 뜰 녘 · 낮)</span></div>
     <div class="hours" id="hours" aria-label="앞으로 24시간 시간별 날씨"></div>
+    <div class="scrollhint">옆으로 밀어서 보기 →</div>
   </section>
 
   <section class="card tomorrow" id="tomorrow" hidden></section>
@@ -215,20 +230,11 @@
     <div class="label">기온 흐름</div>
     <div class="legend">
       <span><i class="sw" style="border-color:var(--line)"></i>예보 최고·최저</span>
-      <span><i class="sw band"></i>보통 이만큼 틀려요</span>
       <span><i class="sw dash" style="border-color:var(--clim)"></i>예년 이맘때</span>
     </div>
     <div class="chart" id="chart"></div>
-    <details style="margin-top:8px"><summary>숫자 표로 보기</summary><div id="table"></div></details>
   </section>
 
-  <section class="card">
-    <details id="about"><summary>이 예보는 어떻게 만들었나요?</summary><div id="aboutText"></div></details>
-  </section>
-
-  <div class="links">
-    <a href="compare.html">이 예보가 얼마나 잘 맞았나 <span>›</span></a>
-  </div>
   <div class="foot" id="researchLink"><a href="research.html">연구용 화면</a></div>
 </div>
 
@@ -324,18 +330,136 @@ function summarize(days, today) {
   return parts.join('. ') + '.';
 }
 
+/* ---------- 서울 하늘 색: 해 높이(계산) + 구름 + 비 ---------- */
+const LAT = 37.571, LON = 126.966, RAD = Math.PI / 180;
+const kst = s => new Date(String(s).slice(0, 16) + ':00+09:00');   // Open-Meteo 시각은 서울 시간 문자열
+function sunPos(t) {  // 해 높이·방위(도). 하늘 색에 쓸 정도의 간단한 천문 계산
+  const d = (t.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const g = (357.529 + 0.98560028 * d) * RAD, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD, e = (23.439 - 0.00000036 * d) * RAD;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = ((18.697374558 + 24.06570982441908 * d) % 24 + 24) % 24;
+  const H = (gmst * 15 + LON) * RAD - ra, la = LAT * RAD;
+  const el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
+  return { el: el / RAD, az: ((az / RAD) % 360 + 360) % 360 };
+}
+const hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const rgb = c => `rgb(${c.map(Math.round).join(',')})`;
+// 해 높이별 하늘 (위쪽, 지평선 쪽): 밤 → 어스름 → 노을 → 낮
+const SKY = [[-18, '#0b1026', '#1a2142'], [-8, '#16204a', '#363d6c'], [-3, '#2f3f7a', '#c47a8c'], [2, '#5175b6', '#f2a76a'],
+             [8, '#5b9bd9', '#f6d7a6'], [20, '#4b90de', '#bcdcf8'], [50, '#3d88de', '#d3eaff']].map(([e, a, b]) => [e, hex(a), hex(b)]);
+const GRAY_DAY = [hex('#8f9aa7'), hex('#cdd4dc')], GRAY_NIGHT = [hex('#1f232b'), hex('#343944')];
+function skyAt(el, cloud, wet) {
+  let i = 0; while (i < SKY.length - 2 && el > SKY[i + 1][0]) i++;
+  const [e0, a0, b0] = SKY[i], [e1, a1, b1] = SKY[i + 1], t = Math.min(1, Math.max(0, (el - e0) / (e1 - e0)));
+  let top = mix(a0, a1, t), bot = mix(b0, b1, t);
+  const dayF = Math.min(1, Math.max(0, (el + 6) / 12));                       // 흐린 날 회색도 밤엔 어둡게
+  const gray = [mix(GRAY_NIGHT[0], GRAY_DAY[0], dayF), mix(GRAY_NIGHT[1], GRAY_DAY[1], dayF)];
+  const k = Math.min(1, Math.min(1, Math.max(0, ((Number.isFinite(cloud) ? cloud : 0) - 25) / 75)) * 0.85 + (wet ? 0.15 : 0));
+  top = mix(top, gray[0], k); bot = mix(bot, gray[1], k);
+  if (wet) { top = top.map(v => v * 0.85); bot = bot.map(v => v * 0.88); }
+  const mid = mix(top, bot, 0.5), lum = (0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2]) / 255;
+  return { top, bot, mid: mix(top, bot, 0.45), dark: lum < 0.55 };
+}
+function paintSky(c, w) {
+  const s = sunPos(kst(c.time)), cloud = Number(c.cloud_cover), wet = w.kind === 'rain', k = skyAt(s.el, cloud, wet);
+  let bg = `linear-gradient(180deg, ${rgb(k.top)} 0%, ${rgb(k.bot)} 100%)`;
+  if (s.el > -3 && !(cloud > 75) && !wet) {   // 해가 보이면 그 자리(남쪽을 보고 선 방향)에 햇빛 번짐
+    const x = Math.min(92, Math.max(8, 50 + (s.az - 180) / 90 * 42)), y = Math.max(6, 78 - s.el * 2.2);
+    bg = `radial-gradient(circle at ${x.toFixed(0)}% ${y.toFixed(0)}%, rgba(255,244,214,.75) 0, rgba(255,236,190,.28) 14%, transparent 40%), ` + bg;
+  }
+  const now = $('#now');
+  now.className = `card now ${k.dark ? 'sky-dark' : 'sky-light'}`;
+  now.style.background = bg;
+}
+
+/* ---------- 24시간 타임라인 ---------- */
+let LIVE = null;
+function drawTimeline() {
+  if (!LIVE) return;
+  const { h, dl, c } = LIVE, el = $('#tl'), W = el.clientWidth || 420, H = 84, l = 8, r = 8;
+  const N = h.time.length, T = h.time.map(kst), t0 = T[0].getTime(), span = T[N - 1].getTime() - t0;
+  const X = ms => l + (ms - t0) / span * (W - l - r), step = (W - l - r) / (N - 1);
+  const BASE = 36, BH = 30, BAND = 42;
+  const pp = i => { const v = Number(h.precipitation_probability[i]); return Number.isFinite(v) ? v : 0; };
+  let s = `<defs><linearGradient id="tlg" x1="0" x2="1">`;
+  for (let q = 0; q <= (N - 1) * 4; q++) {   // 15분 간격으로 하늘색 (해 뜨고 질 때 색이 빨리 바뀜)
+    const i = Math.min(N - 1, Math.floor(q / 4)), t = new Date(t0 + q * 900000);
+    const k = skyAt(sunPos(t).el, Number(h.cloud_cover[i]), wmo(Number(h.weather_code[i]), 1).kind === 'rain');
+    s += `<stop offset="${(q / ((N - 1) * 4) * 100).toFixed(2)}%" stop-color="${rgb(k.mid)}"/>`;
+  }
+  s += `</linearGradient></defs>`;
+  for (const y of [BASE - BH / 2, BASE - BH]) s += `<line x1="${l}" x2="${W - r}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+  for (let i = 0; i < N - 1; i++) {
+    const p = pp(i); if (p < 10) continue;
+    const bh = Math.max(3, p / 100 * BH);
+    s += `<rect x="${(X(T[i].getTime()) + 1.5).toFixed(1)}" y="${(BASE - bh).toFixed(1)}" width="${Math.max(1, step - 3).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--rain)" opacity="${p >= 30 ? 0.9 : 0.4}"/>`;
+  }
+  s += `<line x1="${l}" x2="${W - r}" y1="${BASE + .5}" y2="${BASE + .5}" stroke="var(--axis)"/>`;
+  s += `<rect x="${l}" y="${BAND}" width="${W - l - r}" height="12" rx="6" fill="url(#tlg)" stroke="var(--border)"/>`;
+  // 글자 자리 겹치지 않게: 지금 > 일출·일몰 > 6시간 눈금
+  const placed = [], labels = [];
+  const put = (x, text, anchor, strong) => {
+    const w = text.length * 7 + 6, x0 = anchor === 'start' ? x : x - w / 2, x1 = x0 + w;
+    if (x0 < 0 || x1 > W + 2 || placed.some(([a, b]) => x0 < b + 4 && x1 > a - 4)) return false;
+    placed.push([x0, x1]);
+    labels.push(`<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${anchor}" font-size="12" ${strong ? 'font-weight="700" fill="var(--ink)"' : 'fill="var(--ink-2)"'}>${text}</text>`);
+    return true;
+  };
+  const nowX = X(kst(c.time).getTime());
+  put(l, '지금', 'start', true);
+  const hm = t => `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
+  [['sunrise', '일출'], ['sunset', '일몰']].forEach(([k, name]) => (dl[k] || []).forEach(v => {
+    const t = kst(v), ms = t.getTime(); if (ms <= t0 || ms >= t0 + span) return;
+    const x = X(ms);
+    s += `<line x1="${x}" x2="${x}" y1="${BAND - 4}" y2="${BAND + 16}" stroke="var(--ink-2)" stroke-width="1.5"/>`;
+    put(x, `${name} ${hm(t)}`, 'middle', true);
+  }));
+  T.forEach((t, i) => { const hr = t.getHours(); if (i && hr % 6 === 0) put(X(t.getTime()), hr === 0 ? '자정' : hr === 12 ? '정오' : `${hr}시`, 'middle', false); });
+  s += labels.join('');
+  s += `<circle cx="${nowX}" cy="${BAND + 6}" r="6.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="2.5"/>`;
+  s += `<line class="cross" y1="2" y2="${BAND + 14}" stroke="var(--ink-2)" visibility="hidden"/>`;
+  s += `<rect class="hit" x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="앞으로 24시간의 비 올 확률과 하늘, 일출·일몰 시각">${s}</svg><div class="tip"></div>`;
+  const svg = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = svg.querySelector('.cross'), hit = svg.querySelector('.hit');
+  const pick = ev => {
+    const rc = svg.getBoundingClientRect(), px = (ev.clientX - rc.left) * W / rc.width;
+    const i = Math.max(0, Math.min(N - 2, Math.floor((px - l) / step)));
+    const t = T[i], hr = t.getHours(), hw = wmo(Number(h.weather_code[i]), Number(h.is_day[i]));
+    const cx = X(t.getTime()) + step / 2;
+    cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div style="margin-bottom:4px;font-weight:700">${i === 0 ? '지금' : ampm(hr, 0)} ${hw.ic} ${hw.text}</div>
+      <div class="r">기온<b>${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</b></div><div class="r">비 올 확률<b>${r0(pp(i))}%</b></div>`;
+    tip.style.display = 'block';
+    const left = cx / W * rc.width;
+    tip.style.left = Math.max(0, Math.min(rc.width - tip.offsetWidth, left + 14 + tip.offsetWidth > rc.width ? left - tip.offsetWidth - 14 : left + 14)) + 'px';
+    tip.style.top = '-6px';
+    return i;
+  };
+  hit.onpointermove = pick;
+  hit.onpointerleave = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); };
+  hit.onpointerdown = ev => {   // 누르면 아래 시간별 목록도 그 시간으로
+    const i = pick(ev), box = $('#hours'), item = box.children[i];
+    if (!item) return;
+    [...box.children].forEach(n => n.classList.toggle('on', n === item && i > 0));
+    box.scrollTo({ left: item.offsetLeft - box.offsetLeft - 12, behavior: 'smooth' });
+  };
+}
+
 /* ---------- 지금 + 시간별 (실시간, Open-Meteo에서 브라우저가 바로 받음) ---------- */
 const LIVE_URL = 'https://api.open-meteo.com/v1/forecast?latitude=37.571&longitude=126.966&timezone=Asia%2FSeoul' +
-  '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,is_day' +
-  '&hourly=temperature_2m,precipitation_probability,weather_code,is_day&forecast_hours=25' +
-  '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=1&wind_speed_unit=ms';
+  '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,is_day,cloud_cover' +
+  '&hourly=temperature_2m,precipitation_probability,weather_code,is_day,cloud_cover&forecast_hours=25' +
+  '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=2&wind_speed_unit=ms';
 async function loadLive() {
   try {
     const j = await (await fetch(LIVE_URL, { cache: 'no-store' })).json();
     const c = j.current, w = wmo(Number(c.weather_code), Number(c.is_day)), h = j.hourly, dl = j.daily;
     const hh = +String(c.time).slice(11, 13), mm = +String(c.time).slice(14, 16);
     c.wind_speed_10m = Number(c.wind_speed_10m);
-    $('#now').className = `card now ${w.kind}`;
+    paintSky(c, w);
     $('#nowAt').textContent = `${ampm(hh, mm)} 기준`;
     const todayHL = dl ? `오늘 최고 <b>${deg(dl.temperature_2m_max[0])}</b> · 최저 <b>${deg(dl.temperature_2m_min[0])}</b>` : '';
     $('#nowBody').innerHTML = `
@@ -362,7 +486,10 @@ async function loadLive() {
         <div class="i" aria-label="${hw.text}">${hw.ic}</div><div class="v num">${deg(i === 0 ? c.temperature_2m : h.temperature_2m[i])}</div>
         <div class="pp num ${pp == null || pp < 30 ? 'low' : ''}">${pp == null ? '·' : '💧' + pp + '%'}</div></div>`;
     }).join('');
+    LIVE = { h, dl, c };
+    drawTimeline();
   } catch (e) {
+    $('#now').style.background = ''; $('#now').className = 'card now';
     $('#nowAt').textContent = '';
     $('#nowBody').innerHTML = '<div class="off">인터넷에 연결되면 지금 날씨가 여기에 나와요.</div>';
   }
@@ -383,10 +510,9 @@ function drawTomorrow(d, today) {
       <div class="rainbig num ${p < 30 ? 'low' : ''}"><b>${p}%</b><span>비 올 확률${amt && p >= 30 ? `<br>${amt}` : ''}</span></div>
     </div>
     <div class="chips">${advice(d).map(([a, key]) => `<span class="chip ${key ? 'key' : ''}">${a}</span>`).join('')}</div>
-    <div class="stats">
+    <div class="stats two">
       <div class="stat"><div class="k">예년 이맘때</div><div class="v num">${deg(d.clim_tmax)}<small> / ${deg(d.clim_tmin)}</small></div></div>
-      <div class="stat"><div class="k">바람</div><div class="v num">${ms == null ? '–' : ms.toFixed(1) + '<small> m/s</small>'}</div></div>
-      <div class="stat"><div class="k">예보 오차</div><div class="v num">±${d.typical_err_tmax.toFixed(1)}°</div></div>
+      <div class="stat"><div class="k">바람</div><div class="v num">${ms == null ? '–' : `${ms.toFixed(1)}<small> m/s · ${windWord(ms)}</small>`}</div></div>
     </div>`;
 }
 
@@ -415,7 +541,7 @@ function drawWeek(days, today) {
         <div class="stat"><div class="k">예상 강수량</div><div class="v num">${amt || '없음'}</div></div>
         <div class="stat"><div class="k">바람</div><div class="v num">${ms == null ? '–' : `${ms.toFixed(1)}<small> m/s · ${windWord(ms)}</small>`}</div></div>
         <div class="stat"><div class="k">예년 이맘때</div><div class="v num">${deg(d.clim_tmax)}<small> / ${deg(d.clim_tmin)}</small></div></div>
-        <div class="stat wide"><div class="k">최고기온은 보통 이 범위 안</div><div class="v num">${(d.tmax - d.typical_err_tmax).toFixed(1)}° ~ ${(d.tmax + d.typical_err_tmax).toFixed(1)}° <small>· ${anomWord(d)}</small></div></div>
+        <div class="stat wide"><div class="k">예년과 비교</div><div class="v">${anomWord(d).replace('예년보다 ', '').replace('예년과 ', '')}</div></div>
       </div>`;
   }).join('');
   $('#rows').onclick = e => {
@@ -434,7 +560,7 @@ function niceStep(range, n) {
 function drawChart(days, today) {
   const el = $('#chart'), W = el.clientWidth || 420, H = 210, m = { l: 32, r: 40, t: 12, b: 28 };
   const n = days.length, X = i => m.l + (n === 1 ? 0.5 : i / (n - 1)) * (W - m.l - m.r);
-  const vals = days.flatMap(d => [d.tmax + d.typical_err_tmax, d.tmin - d.typical_err_tmin, d.clim_tmax, d.clim_tmin]);
+  const vals = days.flatMap(d => [d.tmax, d.tmin, d.clim_tmax, d.clim_tmin]);
   const step = niceStep(Math.max(...vals) - Math.min(...vals) || 1, 4);
   const ymin = Math.floor(Math.min(...vals) / step) * step, ymax = Math.ceil(Math.max(...vals) / step) * step;
   const Y = v => m.t + (1 - (v - ymin) / (ymax - ymin)) * (H - m.t - m.b);
@@ -443,11 +569,6 @@ function drawChart(days, today) {
     s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 7}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--ink-2)">${v}°</text>`;
   if (ymin < 0 && ymax > 0) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--axis)"/>`;
   days.forEach((d, i) => { const nm = dayName(d, today); s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" font-size="12.5" fill="var(--ink-2)">${nm.endsWith('요일') ? nm.slice(0, 1) : nm}</text>`; });
-  const band = (k, e) => {
-    const up = days.map((d, i) => `${X(i)},${Y(d[k] + d[e])}`), dn = days.map((d, i) => `${X(i)},${Y(d[k] - d[e])}`).reverse();
-    return `<polygon points="${up.concat(dn).join(' ')}" fill="var(--band)"/>`;
-  };
-  s += band('tmax', 'typical_err_tmax') + band('tmin', 'typical_err_tmin');
   const line = (k, color, dash, width) => `<polyline fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" ${dash ? 'stroke-dasharray="5 4"' : ''} points="${days.map((d, i) => `${X(i)},${Y(d[k])}`).join(' ')}"/>`;
   s += line('clim_tmax', 'var(--clim)', true, 1.5) + line('clim_tmin', 'var(--clim)', true, 1.5);
   s += line('tmax', 'var(--line)', false, 2.5) + line('tmin', 'var(--line)', false, 2.5);
@@ -474,19 +595,6 @@ function drawChart(days, today) {
   };
   hit.onpointermove = show; hit.onpointerdown = show;
   hit.onpointerleave = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); };
-  $('#table').innerHTML = `<table><tr><th>날짜</th><th>최고/최저</th><th>비</th><th>강수량</th><th>예년</th></tr>` +
-    days.map(d => { const t = dt(d.date); return `<tr><td>${t.getMonth() + 1}/${t.getDate()} ${WD[t.getDay()]}</td><td>${r0(d.tmax)}° / ${r0(d.tmin)}°</td><td>${Math.round(d.p * 100)}%</td><td>${amount(d.mm) || '–'}</td><td>${r0(d.clim_tmax)}° / ${r0(d.clim_tmin)}°</td></tr>`; }).join('') + '</table>';
-}
-
-function drawAbout(f) {
-  const nm = m => f.model_names[m] || m, bt = f.backtest;
-  const proxy = f.real_until && f.real_until < f.trained_until
-    ? ` 서울 관측소 공개 자료가 ${f.real_until}에서 끊겨서, 그 뒤는 김포·성남 공항 관측으로 추정한 서울 값(추정 오차 약 0.7°)으로 배웠어요.` : '';
-  $('#aboutText').innerHTML = `
-    <p><b>지금·시간별 날씨</b>는 화면을 열 때마다 Open-Meteo에서 바로 받아요(10분마다 새로). 여러 예보 모델로 계산한 현재 날씨라 관측소 측정값과 조금 다를 수 있어요.</p>
-    <p><b>내일·7일 예보</b>는 ${f.models_used.map(nm).join(' · ')}의 예보 ${f.models_used.length}개를 <b>서울에서 실제 관측된 값</b>에 맞게 바로잡아 하나로 합친 우리 보정 모델이에요. 기온은 구름·습도·바람 예보도 함께 보고 바로잡아요.${proxy}</p>
-    <p>지난 기록으로 미리 예보해 보니 최고기온은 평균 <b>하루 앞 ±${bt[1].mae_tmax}°</b>, <b>7일 앞 ±${bt[7].mae_tmax}°</b> 정도 틀렸어요. 강수량·구름·바람은 모델 값을 그대로 보여 줘요.</p>
-    <p>7일 예보는 매일 저녁 8시에 자동으로 새로 만들어요. 연구용 예보라 중요한 일정은 기상청 예보도 함께 보세요.</p>`;
 }
 
 function render() {
@@ -504,7 +612,6 @@ function render() {
   drawWeek(days, today);
   $('#chartCard').hidden = false;
   drawChart(days, today);
-  drawAbout(f);
 }
 
 /* 7일 예보 읽기: 서버 없이 파일로 열어도 되게 forecast_mos.js(스크립트)를 먼저, 안 되면 json */
@@ -535,7 +642,7 @@ $('#refresh').onclick = refreshAll;
 refreshAll();
 setInterval(loadLive, 10 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { showToday(); loadLive(); } });
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => F && drawChart(F.days.filter(d => d.date >= iso(new Date())), iso(new Date())), 150); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawTimeline(); if (F) drawChart(F.days.filter(d => d.date >= iso(new Date())), iso(new Date())); }, 150); });
 </script>
 </body>
 </html>
