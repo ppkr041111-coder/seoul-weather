@@ -295,12 +295,16 @@ function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let
 function drawScene(sky, night) {
   const base = mix(sky.bot, sky.top, 0.35);
   const c1 = mul(base, 0.7), c2 = mul(base, 0.46), c3 = mul(base, 0.3), ground = mul(base, 0.17);
-  const W = 400, H = 190, R = rng(7);
+  // 화면이 넓으면(PC) 그림도 옆으로 넓혀서 산·타워가 잘리지 않게
+  const el = $('#scene'), H = 190, R = rng(7);
+  const W = Math.max(400, Math.round((el.clientWidth || 400) / (el.clientHeight || H) * H));
   let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">`;
-  s += `<path d="M0 104 C24 88 40 74 62 84 S96 58 122 72 S150 50 172 66 S214 54 236 70 S286 62 312 76 S360 60 400 74 V${H} H0Z" fill="${rgb(c1)}"/>`;
+  const RIDGE = `M0 104 C24 88 40 74 62 84 S96 58 122 72 S150 50 172 66 S214 54 236 70 S286 62 312 76 S360 60 400 74 V${H} H0Z`;
+  for (let k = 0; k * 400 < W; k++)   // 능선을 좌우로 뒤집어 이어 붙여 끊김 없이
+    s += `<path d="${RIDGE}" fill="${rgb(c1)}" transform="${k % 2 ? `translate(${(k + 1) * 400} 0) scale(-1 1)` : `translate(${k * 400} 0)`}"/>`;
   // 남산 + N서울타워
-  const tx = 292;
-  s += `<path d="M232 130 C252 112 272 102 ${tx} 101 S330 110 350 128 V${H} H232Z" fill="${rgb(mix(c1, c2, .55))}"/>`;
+  const tx = Math.round(W / 2 + 92);
+  s += `<path d="M${tx - 60} 130 C${tx - 40} 112 ${tx - 20} 102 ${tx} 101 S${tx + 38} 110 ${tx + 58} 128 V${H} H${tx - 60}Z" fill="${rgb(mix(c1, c2, .55))}"/>`;
   s += `<rect x="${tx - 1.2}" y="58" width="2.4" height="44" fill="${rgb(mix(c1, c2, .75))}"/><rect x="${tx - 5}" y="68" width="10" height="6.5" rx="2.5" fill="${night ? '#ffd9a0' : rgb(mix(c1, c2, .75))}"/>`;
   s += `<path d="M${tx} 46V58" stroke="${rgb(mix(c1, c2, .75))}" stroke-width="1"/>`;
   if (night) s += `<circle cx="${tx}" cy="71" r="9" fill="#ffd9a0" opacity=".18"/><circle cx="${tx}" cy="46" r="1.3" fill="#ff7a6b"/>`;
@@ -318,10 +322,10 @@ function drawScene(sky, night) {
     }
     return out;
   };
-  s += row(160, 12, 46, c2, .22, [256, 330]);
+  s += row(160, 12, 46, c2, .22, [tx - 36, tx + 38]);
   s += row(H, 18, 40, c3, .14, null);
   s += `<rect x="0" y="${H - 6}" width="${W}" height="6" fill="${rgb(ground)}"/></svg>`;
-  $('#scene').innerHTML = s;
+  el.innerHTML = s;
   return ground;
 }
 
@@ -553,7 +557,7 @@ $('#refresh').onclick = refreshAll;
 refreshAll();
 setInterval(loadLive, 10 * 60 * 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { showToday(); loadLive(); } });
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawTimeline, 150); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawTimeline(); if (LIVE) paintSky(LIVE.c, LIVE.w); }, 150); });
 </script>
 </body>
 </html>
